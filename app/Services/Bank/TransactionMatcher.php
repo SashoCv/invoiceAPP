@@ -68,8 +68,11 @@ class TransactionMatcher
         }
 
         // 3. Приливи од картички (продажно место / е-трговија) — се порамнуваат со дневниот промет
-        if (preg_match('/\bPOS\b|картич|e-?commerce|е-?трговиј|мерчант|merchant|acquir|порамнување/iu', $text)) {
+        if (preg_match('/\bPOS\b|\bПОС\b|e-?commerce|е-?трговиј|мерчант|merchant|acquir|порамнување/iu', $text)) {
             return ['match_status' => 'matched', 'category' => 'card_settlement', 'match_suggestion' => null];
+        }
+        if ($category = $this->ownMovement($text)) {
+            return ['match_status' => 'matched', 'category' => $category, 'match_suggestion' => null];
         }
 
         // 4. Само износ: единствена отворена фактура со точно тој износ
@@ -112,6 +115,10 @@ class TransactionMatcher
                 return $this->allocateTo($tx, collect([$exact]), $supplier->id);
             }
             return $this->suggest($tx, $supplier->id, $docs->take(10)->map(fn ($i) => ['type' => 'incoming_invoice', 'id' => $i->id, 'number' => $i->invoice_number, 'open' => round($i->amount - $i->paid_amount, 2)]));
+        }
+
+        if ($category = $this->ownMovement($text)) {
+            return ['match_status' => 'matched', 'category' => $category, 'match_suggestion' => null];
         }
 
         // 3. Провизии и даноци
@@ -158,6 +165,19 @@ class TransactionMatcher
             'client_id' => $partnerId ?? $tx->client_id,
             'match_suggestion' => ['documents' => $docs->values()->all()],
         ];
+    }
+
+    /** Пренос меѓу сопствени сметки (девизи, картичка) или позајмица — не е приход / трошок */
+    private function ownMovement(string $text): ?string
+    {
+        if (preg_match('/купопродажба на девизи|откуп на девизи|конверзиј|префрлање|пренос (на )?средства|банкарска карти|сопствена сметка/iu', $text)) {
+            return 'transfer';
+        }
+        if (preg_match('/позајмиц|заем\b|кредит\b/iu', $text)) {
+            return 'loan';
+        }
+
+        return null;
     }
 
     private function findPartner(BankTransaction $tx): ?Client

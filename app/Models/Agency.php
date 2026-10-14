@@ -41,11 +41,19 @@ class Agency extends Model
         'accountant_email',
         'accountant_phone',
         'vat_checklist',
+        'books_from',
+        'locked_until',
+        'account_mapping',
+        'posted_at',
     ];
 
     protected $casts = [
         'vat_registered_from' => 'date',
         'vat_checklist' => 'array',
+        'books_from' => 'date',
+        'locked_until' => 'date',
+        'account_mapping' => 'array',
+        'posted_at' => 'datetime',
     ];
 
     public function user(): BelongsTo

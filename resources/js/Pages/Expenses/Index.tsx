@@ -177,6 +177,7 @@ export default function ExpensesIndex({
     const [incomingDialogOpen, setIncomingDialogOpen] = useState(false);
     const [editingIncoming, setEditingIncoming] = useState<IncomingInvoice | null>(null);
     const [incomingForm, setIncomingForm] = useState({
+        kind: 'expense' as 'expense' | 'goods' | 'asset',
         supplier_name: '',
         client_id: '',
         invoice_number: '',
@@ -362,6 +363,7 @@ export default function ExpensesIndex({
         if (incoming) {
             setEditingIncoming(incoming);
             setIncomingForm({
+                kind: ((incoming as IncomingInvoice & { kind?: 'expense' | 'goods' | 'asset' }).kind ?? 'expense'),
                 supplier_name: incoming.supplier_name,
                 client_id: incoming.client_id ? String(incoming.client_id) : '',
                 invoice_number: incoming.invoice_number || '',
@@ -385,6 +387,7 @@ export default function ExpensesIndex({
             const [y, m] = month.split('-');
             const defaultDate = `${y}-${m}-${String(today.getDate()).padStart(2, '0')}`;
             setIncomingForm({
+                kind: 'expense',
                 supplier_name: '',
                 client_id: '',
                 invoice_number: '',
@@ -1373,6 +1376,18 @@ export default function ExpensesIndex({
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
+                        <div>
+                            <Label className="mb-2 block">{t('books.incoming_kind')}</Label>
+                            <Select value={incomingForm.kind} onValueChange={(val) => setIncomingForm({ ...incomingForm, kind: val as 'expense' | 'goods' | 'asset' })}>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="expense">{t('books.incoming_kind_expense')}</SelectItem>
+                                    <SelectItem value="goods">{t('books.incoming_kind_goods')}</SelectItem>
+                                    <SelectItem value="asset">{t('books.incoming_kind_asset')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <p className="mt-1 text-xs text-gray-500">{t('books.incoming_kind_hint')}</p>
+                        </div>
                         <div>
                             <Label className="mb-2 block">{t('expenses.supplier_name')}</Label>
                             <Input

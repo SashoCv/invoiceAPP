@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class IncomingInvoice extends Model
 {
     protected $fillable = [
+        'kind',
         'user_id',
         'client_id',
         'supplier_name',

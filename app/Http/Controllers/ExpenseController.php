@@ -333,6 +333,7 @@ class ExpenseController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'supplier_name' => ['nullable', 'string', 'max:255'],
             'client_id' => ['nullable', 'exists:clients,id'],
+            'kind' => ['nullable', 'in:expense,goods,asset'],
             'invoice_number' => ['nullable', 'string', 'max:255'],
             'amount' => ['required_without:items', 'nullable', 'numeric', 'min:0.01'],
             'currency' => ['required', 'string', 'max:3'],
@@ -376,6 +377,7 @@ class ExpenseController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'supplier_name' => ['nullable', 'string', 'max:255'],
             'client_id' => ['nullable', 'exists:clients,id'],
+            'kind' => ['nullable', 'in:expense,goods,asset'],
             'invoice_number' => ['nullable', 'string', 'max:255'],
             'amount' => ['required_without:items', 'nullable', 'numeric', 'min:0.01'],
             'currency' => ['required', 'string', 'max:3'],

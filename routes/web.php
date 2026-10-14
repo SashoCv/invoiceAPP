@@ -253,8 +253,21 @@ Route::middleware('auth')->group(function () {
             Route::get('calculations/{calculation}/csv', 'calculationCsv')->name('calculations.csv');
         });
 
+        // Деловни книги
+        Route::controller(\App\Http\Controllers\Accounting\BooksController::class)->group(function () {
+            Route::get('journal', 'journal')->name('journal');
+            Route::post('journal', 'storeEntry')->name('journal.store');
+            Route::delete('journal/{entry}', 'destroyEntry')->name('journal.destroy');
+            Route::get('ledger', 'ledger')->name('ledger');
+            Route::get('trial-balance', 'trialBalance')->name('trial-balance');
+            Route::get('chart', 'chart')->name('chart');
+            Route::post('chart/accounts', 'storeAccount')->name('chart.accounts.store');
+            Route::put('chart/settings', 'updateSettings')->name('chart.settings');
+            Route::post('repost', 'repost')->name('repost');
+        });
+
         Route::get('{section}', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])
-            ->whereIn('section', ['vat', 'assets', 'journal', 'ledger', 'trial-balance', 'year-end', 'annual', 'chart'])
+            ->whereIn('section', ['vat', 'assets', 'year-end', 'annual'])
             ->name('soon');
     });
     // Плаќања: отворени ставки, историја, ИОС

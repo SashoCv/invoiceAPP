@@ -212,7 +212,7 @@ class BankStatementController extends Controller implements HasMiddleware
         $this->own($request, $transaction);
         $validated = $request->validate([
             'match_status' => ['required', 'in:ignored,unmatched,matched'],
-            'category' => ['nullable', 'in:card_settlement,bank_fee,tax,payroll,transfer,loan,owner,other'],
+            'category' => ['nullable', 'in:card_settlement,expense,bank_fee,tax,payroll,transfer,loan,owner,other'],
         ]);
         $transaction->update($validated);
 
