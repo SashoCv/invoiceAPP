@@ -105,6 +105,9 @@ return [
     'map_transfer' => 'Funds in transit (own transfers)',
     'map_loans_received' => 'Loans received',
     'map_loans_given' => 'Loans given',
+    'map_travel_advances' => 'Travel advances',
+    'map_fx_gain' => 'Exchange gains',
+    'map_fx_loss' => 'Exchange losses',
     'obligations_none' => 'No deadlines coming up.',
 
     'nav_payments' => 'Payments',

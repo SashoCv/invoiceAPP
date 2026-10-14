@@ -25,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
             'incoming_invoice' => \App\Models\IncomingInvoice::class,
             'pdd_calculation' => \App\Models\PddCalculation::class,
             'bank_transaction' => \App\Models\BankTransaction::class,
+            'cash_entry' => \App\Models\CashEntry::class,
         ]);
     }
 }

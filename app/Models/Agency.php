@@ -45,6 +45,7 @@ class Agency extends Model
         'locked_until',
         'account_mapping',
         'posted_at',
+        'cash_max',
     ];
 
     protected $casts = [

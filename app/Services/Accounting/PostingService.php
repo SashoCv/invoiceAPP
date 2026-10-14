@@ -56,6 +56,7 @@ class PostingService
             'invoices' => 'updated_at', 'invoice_items' => null, 'shopify_orders' => 'updated_at', 'goods_receipts' => 'updated_at',
             'goods_issues' => 'updated_at', 'stock_movements' => 'created_at', 'incoming_invoices' => 'updated_at', 'expenses' => 'updated_at',
             'bank_transactions' => 'updated_at', 'payment_allocations' => 'updated_at', 'pdd_calculations' => 'updated_at',
+            'cash_entries' => 'updated_at', 'vat_returns' => 'updated_at',
         ] as $table => $stamp) {
             $q = $table === 'invoice_items'
                 ? DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')->where('invoices.user_id', $user->id)
@@ -101,6 +102,7 @@ class PostingService
             $this->cashExpenses($user),
             $this->payroll($user),
             $this->bank($user),
+            $this->cash($user),
             $this->manualPayments($user),
         );
 
@@ -371,9 +373,14 @@ class PostingService
                 $left -= $part;
                 $doc = $a->document;
                 if ($a->document_type === 'invoice') {
-                    $lines[] = [$this->acc($doc?->client?->is_foreign ? 'customers_foreign' : 'customers'), 0, $part, $doc?->client_id, 'Фактура ' . $doc?->invoice_number];
+                    // Побарувањето се затвора по курсот од денот на фактурата; разликата е курсна разлика
+                    $atDoc = $doc && $doc->currency !== 'MKD' ? $this->mkd((float) $a->amount, $doc->currency, $doc->issue_date->toDateString()) : $part;
+                    $lines[] = [$this->acc($doc?->client?->is_foreign ? 'customers_foreign' : 'customers'), 0, $atDoc, $doc?->client_id, 'Фактура ' . $doc?->invoice_number];
+                    $this->fxLine($lines, $part - $atDoc);
                 } elseif ($a->document_type === 'incoming_invoice') {
-                    $lines[] = [$this->acc('suppliers'), $part, 0, $doc?->client_id, 'Влезна фактура ' . $doc?->invoice_number];
+                    $atDoc = $doc && ($doc->currency ?: 'MKD') !== 'MKD' ? $this->mkd((float) $a->amount, $doc->currency, $doc->date->toDateString()) : $part;
+                    $lines[] = [$this->acc($doc?->client?->is_foreign ? 'suppliers_foreign' : 'suppliers'), $atDoc, 0, $doc?->client_id, 'Влезна фактура ' . $doc?->invoice_number];
+                    $this->fxLine($lines, $atDoc - $part);
                 } elseif ($a->document_type === 'pdd_calculation' && $doc) {
                     // Збирен налог: нето до лицата + данок до буџетот
                     $gross = max(0.01, (float) ($doc->ujp_gross ?? $doc->gross));
@@ -408,6 +415,56 @@ class PostingService
         }
 
         return $out;
+    }
+
+    /** Благајна: уплатници и исплатници, по распределба на фактура или по вид */
+    private function cash(User $user): array
+    {
+        $out = [];
+        foreach (\App\Models\CashEntry::where('user_id', $user->id)->with('allocations.document')->get() as $c) {
+            $date = $c->date->toDateString();
+            $lines = [];
+            $left = (float) $c->amount;
+            foreach ($c->allocations as $a) {
+                $left -= $a->amount;
+                $doc = $a->document;
+                $lines[] = $a->document_type === 'invoice'
+                    ? [$this->acc('customers'), 0, $a->amount, $doc?->client_id, 'Фактура ' . $doc?->invoice_number]
+                    : [$this->acc('suppliers'), $a->amount, 0, $doc?->client_id, 'Влезна фактура ' . $doc?->invoice_number];
+            }
+            if ($left > 0.005) {
+                if ($c->type === 'in' && $c->category === 'sales') {
+                    // Готовинска продажба: приход и ДДВ (18%) за обврзник
+                    $tax = VatService::isPayerOn($this->agency, $date) ? round($left * 18 / 118, 2) : 0;
+                    $lines[] = [$this->acc('sales_goods'), 0, $left - $tax];
+                    $lines[] = [$this->acc('output_vat'), 0, $tax];
+                } else {
+                    $counter = match ($c->category) {
+                        'bank_deposit', 'bank_withdrawal' => 'transfer',
+                        'expense' => 'other_expense',
+                        'advance' => 'travel_advances',
+                        'salary' => 'individuals',
+                        default => $c->type === 'in' ? 'suspense_in' : 'suspense_out',
+                    };
+                    $lines[] = $c->type === 'in' ? [$this->acc($counter), 0, $left, $c->client_id] : [$this->acc($counter), $left, 0, $c->client_id];
+                }
+            }
+            $lines[] = $c->type === 'in' ? [$this->acc('cash'), (float) $c->amount, 0] : [$this->acc('cash'), 0, (float) $c->amount];
+            $out[] = $this->entry($date, 'cash', "cash:{$c->id}", ($c->type === 'in' ? 'Уплатница ' : 'Исплатница ') . $c->number . ' — ' . $c->description, $lines);
+        }
+
+        return $out;
+    }
+
+    /** Курсна разлика: позитивна (775) или негативна (475) */
+    private function fxLine(array &$lines, float $diff): void
+    {
+        $diff = round($diff, 2);
+        if ($diff > 0.005) {
+            $lines[] = [$this->acc('fx_gain'), 0, $diff, null, 'Позитивна курсна разлика'];
+        } elseif ($diff < -0.005) {
+            $lines[] = [$this->acc('fx_loss'), -$diff, 0, null, 'Негативна курсна разлика'];
+        }
     }
 
     /** Документи означени „платено“ рачно, без ставка од извод — се книжат како наплата во готово */

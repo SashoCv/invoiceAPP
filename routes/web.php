@@ -266,8 +266,18 @@ Route::middleware('auth')->group(function () {
             Route::post('repost', 'repost')->name('repost');
         });
 
+        // ДДВ: КИФ / КУФ / ДДВ-04
+        Route::controller(\App\Http\Controllers\Accounting\VatController::class)->prefix('vat')->name('vat.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('save', 'save')->name('save');
+            Route::post('submit', 'submit')->name('submit');
+            Route::post('reopen', 'reopen')->name('reopen');
+            Route::get('pdf', 'pdf')->name('pdf');
+            Route::get('xls', 'xls')->name('xls');
+        });
+
         Route::get('{section}', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])
-            ->whereIn('section', ['vat', 'assets', 'year-end', 'annual'])
+            ->whereIn('section', ['assets', 'year-end', 'annual'])
             ->name('soon');
     });
     // Плаќања: отворени ставки, историја, ИОС
@@ -288,7 +298,15 @@ Route::middleware('auth')->group(function () {
         Route::post('bank-transactions/{transaction}/status', 'setStatus')->name('bank-transactions.status');
         Route::delete('payment-allocations/{allocation}', 'unallocate')->name('payment-allocations.destroy');
     });
-    Route::get('cash', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])->defaults('section', 'cash')->middleware('accounting')->name('cash.index');
+    // Благајна
+    Route::controller(\App\Http\Controllers\Accounting\CashController::class)->middleware('accounting')->prefix('cash')->name('cash.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::delete('{entry}', 'destroy')->name('destroy');
+        Route::put('settings', 'settings')->name('settings');
+        Route::get('journal', 'journal')->name('journal');
+        Route::get('{entry}/slip', 'slip')->name('slip');
+    });
 });
 
 // Admin routes

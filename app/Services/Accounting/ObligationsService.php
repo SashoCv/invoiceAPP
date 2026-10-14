@@ -26,7 +26,8 @@ class ObligationsService
         // ДДВ: обврзник → ДДВ-04 до 25-ти; не-обврзник → праг за регистрација
         if ($agency && $agency->vat_status === 'payer') {
             $r = VatService::nextReturn($agency, $today);
-            $items[] = $this->item('vat_return', __('vat.next_return', ['period' => $r['label']]), __('vat.return_hint'), $r['due'], $r['days_left'], $user->hasAccounting() ? '/accounting/vat' : '/settings/tax');
+            $filed = \App\Models\VatReturn::where('user_id', $user->id)->where('period_from', $r['from'])->where('status', 'submitted')->exists();
+            if (!$filed) $items[] = $this->item('vat_return', __('vat.next_return', ['period' => $r['label']]), __('vat.return_hint'), $r['due'], $r['days_left'], $user->hasAccounting() ? '/accounting/vat' : '/settings/tax');
         } elseif ($agency) {
             $t = $this->vat->threshold($user, $today);
             if ($t['crossed']) {

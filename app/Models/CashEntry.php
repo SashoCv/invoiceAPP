@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+
+/** Благајна: уплатница (in) или исплатница (out) */
+class CashEntry extends Model
+{
+    protected $fillable = ['user_id', 'number', 'type', 'date', 'amount', 'client_id', 'person', 'description', 'category'];
+
+    protected $casts = ['date' => 'date', 'amount' => 'float'];
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class)->withTrashed();
+    }
+
+    public function allocations(): MorphMany
+    {
+        return $this->morphMany(PaymentAllocation::class, 'source');
+    }
+}
