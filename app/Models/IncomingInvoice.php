@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class IncomingInvoice extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     protected $fillable = [
         'kind',
         'user_id',
@@ -43,5 +45,10 @@ class IncomingInvoice extends Model
     public function items(): HasMany
     {
         return $this->hasMany(IncomingInvoiceItem::class);
+    }
+
+    public function auditLabel(): string
+    {
+        return 'Влезна фактура ' . $this->invoice_number;
     }
 }

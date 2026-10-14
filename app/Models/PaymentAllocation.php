@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 /** Дел од уплата / исплата распределен на еден документ (фактура, влезна фактура, е-ПДД) */
 class PaymentAllocation extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     protected $fillable = ['user_id', 'source_type', 'source_id', 'document_type', 'document_id', 'amount', 'date', 'kind', 'note'];
 
     protected $casts = [
@@ -23,5 +25,10 @@ class PaymentAllocation extends Model
     public function document(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function auditLabel(): string
+    {
+        return 'Плаќање ' . $this->amount;
     }
 }

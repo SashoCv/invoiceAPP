@@ -57,6 +57,13 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             'impersonating' => $request->session()->has('impersonating_from'),
+            // Сметководител: фирми за префрлање и фирмата во која работи сега
+            'companies' => $user ? fn () => [
+                'list' => \App\Http\Controllers\Settings\AccessController::companies((int) ($request->session()->get('accountant_from') ?? $user->id)),
+                'acting' => $request->session()->has('accountant_from'),
+                'role' => $request->session()->get('accountant_role'),
+                'current' => $user->agency?->name ?? $user->name,
+            ] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

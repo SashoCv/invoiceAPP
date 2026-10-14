@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BankTransaction extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     protected $fillable = [
         'user_id',
         'bank_account_id',
@@ -69,5 +71,10 @@ class BankTransaction extends Model
     public function allocations(): \Illuminate\Database\Eloquent\Relations\MorphMany
     {
         return $this->morphMany(PaymentAllocation::class, 'source');
+    }
+
+    public function auditLabel(): string
+    {
+        return 'Ставка од извод ' . $this->amount;
     }
 }

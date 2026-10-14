@@ -26,6 +26,7 @@ import {
     DialogTitle,
 } from '@/Components/ui/dialog';
 import { useTranslation } from '@/hooks/use-translation';
+import EFakturaCard, { type EFakturaInvoice } from '@/Components/EFakturaCard';
 import { formatDate, formatNumber } from '@/lib/utils';
 import { ArrowLeft, Pencil, Copy, FileText, Printer, Eye, Download, Send, Calculator } from 'lucide-react';
 import InvoicePreview from '@/Components/InvoicePreview';
@@ -201,6 +202,8 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                         />
                     </DialogContent>
                 </Dialog>
+
+                <EFakturaCard invoice={invoice as unknown as EFakturaInvoice} />
 
                 {/* Invoice Details */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">

@@ -549,4 +549,29 @@ class InvoiceController extends Controller implements HasMiddleware
 
         return null;
     }
+
+    /** е-Фактура: UBL 2.1 XML на фактурата */
+    public function ubl(Invoice $invoice)
+    {
+        $this->authorize('view', $invoice);
+        $xml = app(\App\Services\EFaktura\UblInvoice::class)->build($invoice);
+
+        return response($xml, 200, [
+            'Content-Type' => 'application/xml; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="e-faktura-' . str_replace(['/', ' '], '-', $invoice->invoice_number) . '.xml"',
+        ]);
+    }
+
+    /** е-Фактура: рачен внес на статусот и eID додека не е поврзано директното испраќање до УЈП */
+    public function efaktura(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+        $v = $request->validate([
+            'efaktura_status' => ['nullable', 'in:sent,accepted,rejected'],
+            'efaktura_id' => ['nullable', 'string', 'max:80'],
+        ]);
+        $invoice->update($v + ['efaktura_sent_at' => $v['efaktura_status'] ? ($invoice->efaktura_sent_at ?? now()) : null]);
+
+        return back()->with('success', __('efaktura.saved'));
+    }
 }

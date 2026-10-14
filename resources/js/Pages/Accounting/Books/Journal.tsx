@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
-import { Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { History, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import type { PaginatedData } from '@/types';
 
 interface Line { id: number; account_code: string; debit: number; credit: number; description: string | null; partner: { name: string; company: string | null } | null }
@@ -29,6 +29,8 @@ export default function Journal({ entries, filters, accountNames, partners }: Pr
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState(filters.search ?? '');
+    const [openingOpen, setOpeningOpen] = useState(false);
+    const opening = useForm<{ date: string; file: File | null }>({ date: `${new Date().getFullYear()}-01-01`, file: null });
     const form = useForm({ date: filters.to, description: '', kind: 'manual', lines: [emptyLine(), emptyLine()] });
     const debit = form.data.lines.reduce((a, l) => a + (parseFloat(l.debit) || 0), 0);
     const credit = form.data.lines.reduce((a, l) => a + (parseFloat(l.credit) || 0), 0);
@@ -47,7 +49,9 @@ export default function Journal({ entries, filters, accountNames, partners }: Pr
                     <h1 className="text-2xl font-bold text-gray-900">{t('books.journal_title')}</h1>
                     <p className="mt-1 max-w-3xl text-sm text-gray-500">{t('books.journal_hint')}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="ghost" asChild><Link href="/accounting/audit"><History className="mr-2 h-4 w-4" />{t('books.audit_title')}</Link></Button>
+                    <Button variant="outline" onClick={() => setOpeningOpen(true)}><Upload className="mr-2 h-4 w-4" />{t('books.opening_import')}</Button>
                     <Button variant="outline" onClick={() => router.post('/accounting/repost', {}, { preserveScroll: true })}><RefreshCw className="mr-2 h-4 w-4" />{t('books.repost')}</Button>
                     <Button onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" />{t('books.new_entry')}</Button>
                 </div>
@@ -103,6 +107,21 @@ export default function Journal({ entries, filters, accountNames, partners }: Pr
                 ))}
             </div>
             <div className="mt-4"><Pagination links={entries.links} from={entries.from} to={entries.to} total={entries.total} /></div>
+
+            <Dialog open={openingOpen} onOpenChange={setOpeningOpen}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>{t('books.opening_import')}</DialogTitle></DialogHeader>
+                    <p className="text-sm text-gray-500">{t('books.opening_hint')}</p>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div><Label>{t('books.date')}</Label><Input type="date" className="mt-1" value={opening.data.date} onChange={(e) => opening.setData('date', e.target.value)} /></div>
+                        <div><Label>{t('books.file')}</Label><Input type="file" accept=".csv,.txt" className="mt-1" onChange={(e) => opening.setData('file', e.target.files?.[0] ?? null)} /></div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setOpeningOpen(false)}>{t('books.cancel')}</Button>
+                        <Button disabled={!opening.data.file || opening.processing} onClick={() => opening.post('/accounting/journal/opening', { forceFormData: true, onSuccess: () => setOpeningOpen(false) })}>{t('books.opening_import')}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="max-w-4xl">

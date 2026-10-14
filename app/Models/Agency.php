@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Agency extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     protected $fillable = [
         'user_id',
         'name',
@@ -73,5 +75,10 @@ class Agency extends Model
             return asset('storage/' . $this->logo);
         }
         return null;
+    }
+
+    public function auditLabel(): string
+    {
+        return 'Фирма ' . $this->name;
     }
 }

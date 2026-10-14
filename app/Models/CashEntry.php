@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 /** Благајна: уплатница (in) или исплатница (out) */
 class CashEntry extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     protected $fillable = ['user_id', 'number', 'type', 'date', 'amount', 'client_id', 'person', 'description', 'category'];
 
     protected $casts = ['date' => 'date', 'amount' => 'float'];
@@ -21,5 +23,10 @@ class CashEntry extends Model
     public function allocations(): MorphMany
     {
         return $this->morphMany(PaymentAllocation::class, 'source');
+    }
+
+    public function auditLabel(): string
+    {
+        return $this->number;
     }
 }

@@ -499,6 +499,7 @@ export interface PageProps {
         vat: { status: 'payer' | 'non_payer'; registeredFrom: string | null } | null;
     };
     impersonating: boolean;
+    companies: { list: { id: number; name: string; role: string }[]; acting: boolean; role: string | null; current: string } | null;
     flash: FlashMessages;
     locale: string;
     translations: Record<string, Record<string, string>>;

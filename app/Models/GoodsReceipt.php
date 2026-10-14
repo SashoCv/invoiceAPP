@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class GoodsReceipt extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     protected $fillable = [
         'user_id',
         'receipt_number',
@@ -61,5 +63,10 @@ class GoodsReceipt extends Model
     public function incomingInvoice(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(IncomingInvoice::class);
+    }
+
+    public function auditLabel(): string
+    {
+        return 'Приемница ' . $this->receipt_number;
     }
 }

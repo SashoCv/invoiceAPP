@@ -60,6 +60,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/agency', [AgencyController::class, 'edit'])->name('agency');
         Route::put('/agency', [AgencyController::class, 'update'])->name('agency.update');
 
+        // Пристап за сметководител
+        Route::get('/access', [\App\Http\Controllers\Settings\AccessController::class, 'index'])->name('access');
+        Route::post('/access', [\App\Http\Controllers\Settings\AccessController::class, 'store'])->name('access.store');
+        Route::delete('/access/{access}', [\App\Http\Controllers\Settings\AccessController::class, 'destroy'])->name('access.destroy');
+
         // ДДВ и даноци
         Route::get('/tax', [\App\Http\Controllers\Settings\TaxSettingsController::class, 'edit'])->name('tax');
         Route::put('/tax', [\App\Http\Controllers\Settings\TaxSettingsController::class, 'update'])->name('tax.update');
@@ -194,6 +199,8 @@ Route::middleware('auth')->group(function () {
     Route::get('invoices/{invoice}/output-calculation/preview', [PdfController::class, 'outputCalculationPreview'])->name('invoices.output-calculation.preview');
     Route::post('invoices/{id}/restore', [InvoiceController::class, 'restore'])->name('invoices.restore');
     Route::delete('invoices/{id}/force-delete', [InvoiceController::class, 'forceDelete'])->name('invoices.force-delete');
+    Route::get('invoices/{invoice}/ubl', [InvoiceController::class, 'ubl'])->name('invoices.ubl');
+    Route::post('invoices/{invoice}/efaktura', [InvoiceController::class, 'efaktura'])->name('invoices.efaktura');
     Route::patch('invoices/{invoice}/status', [InvoiceController::class, 'updateStatus'])->name('invoices.update-status');
     Route::post('invoices/{invoice}/send', [InvoiceController::class, 'send'])->name('invoices.send');
     Route::resource('invoices', InvoiceController::class);
@@ -234,6 +241,10 @@ Route::middleware('auth')->group(function () {
     // Billing
     Route::get('/billing', [BillingController::class, 'index'])->name('billing.index');
 
+    // Префрлање меѓу фирми (сметководител)
+    Route::post('company/switch/{owner}', [\App\Http\Controllers\Settings\AccessController::class, 'switch'])->whereNumber('owner')->name('company.switch');
+    Route::post('company/back', [\App\Http\Controllers\Settings\AccessController::class, 'back'])->name('company.back');
+
     // Пакет „Сметководство“
     Route::get('accounting/package', [\App\Http\Controllers\Accounting\PackageController::class, 'show'])->name('accounting.package');
     Route::middleware('accounting')->prefix('accounting')->name('accounting.')->group(function () {
@@ -273,6 +284,8 @@ Route::middleware('auth')->group(function () {
             Route::post('chart/accounts', 'storeAccount')->name('chart.accounts.store');
             Route::put('chart/settings', 'updateSettings')->name('chart.settings');
             Route::post('repost', 'repost')->name('repost');
+            Route::get('audit', 'audit')->name('audit');
+            Route::post('journal/opening', 'importOpening')->name('journal.opening');
         });
 
         // ДДВ: КИФ / КУФ / ДДВ-04

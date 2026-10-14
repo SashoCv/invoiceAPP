@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class FixedAsset extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     protected $fillable = ['user_id', 'incoming_invoice_id', 'inventory_number', 'name', 'group_code', 'rate', 'acquired_at', 'cost', 'opening_depreciation', 'disposed_at', 'location'];
 
     protected $casts = ['acquired_at' => 'date', 'disposed_at' => 'date', 'cost' => 'float', 'rate' => 'float', 'opening_depreciation' => 'float'];
@@ -39,5 +41,10 @@ class FixedAsset extends Model
     public function bookValue(string $at): float
     {
         return round($this->cost - $this->opening_depreciation - array_sum($this->schedule($at)), 2);
+    }
+
+    public function auditLabel(): string
+    {
+        return 'Основно средство ' . $this->name;
     }
 }

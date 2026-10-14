@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class PddCalculation extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     public const STATUSES = ['draft', 'submitted', 'accepted', 'paid'];
 
     protected $fillable = [
@@ -54,5 +56,10 @@ class PddCalculation extends Model
     {
         return $this->ujp_gross !== null
             && (abs($this->ujp_gross - $this->gross) > 1 || abs(($this->ujp_tax ?? 0) - $this->tax) > 1 || abs(($this->ujp_net ?? 0) - $this->net) > 1);
+    }
+
+    public function auditLabel(): string
+    {
+        return 'е-ПДД ' . $this->number;
     }
 }

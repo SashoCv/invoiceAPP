@@ -9,8 +9,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Invoice extends Model
 {
+    use \App\Models\Concerns\Audited;
+
     use SoftDeletes;
     protected $fillable = [
+        'efaktura_status',
+        'efaktura_id',
+        'efaktura_sent_at',
         'user_id',
         'invoice_number',
         'invoice_prefix',
@@ -43,6 +48,7 @@ class Invoice extends Model
     }
 
     protected $casts = [
+        'efaktura_sent_at' => 'datetime',
         'issue_date' => 'date',
         'due_date' => 'date',
         'paid_date' => 'date',
@@ -142,5 +148,10 @@ class Invoice extends Model
         $nextNumber = $lastInvoice ? (int) substr($lastInvoice->invoice_number, -4) + 1 : 1;
 
         return 'INV-' . $year . '-' . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
+    }
+
+    public function auditLabel(): string
+    {
+        return 'Фактура ' . $this->invoice_number;
     }
 }

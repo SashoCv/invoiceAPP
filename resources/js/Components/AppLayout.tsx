@@ -7,6 +7,7 @@ import { Toaster } from '@/Components/ui/toaster';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import CurrencyCalculator from '@/Components/CurrencyCalculator';
 import FynvoLogo from '@/Components/FynvoLogo';
+import WhatsNew from '@/Components/WhatsNew';
 import {
     LayoutDashboard,
     FileText,
@@ -70,7 +71,7 @@ interface NavSection {
 
 export default function AppLayout({ children }: PropsWithChildren) {
     const { t, locale } = useTranslation();
-    const { auth, flash, impersonating } = usePage<PageProps>().props;
+    const { auth, flash, impersonating, companies } = usePage<PageProps>().props;
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [calcOpen, setCalcOpen] = useState(false);
     const { toast } = useToast();
@@ -308,6 +309,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
     return (
         <>
             <Toaster />
+            <WhatsNew hasAccounting={hasAccounting} />
             <CurrencyCalculator open={calcOpen} onOpenChange={setCalcOpen} />
             <div className="min-h-screen">
                 {/* Mobile backdrop */}
@@ -337,6 +339,23 @@ export default function AppLayout({ children }: PropsWithChildren) {
                             <X className="w-5 h-5" />
                         </button>
                     </div>
+
+                    {/* Фирма: сметководител со пристап до повеќе фирми */}
+                    {companies && (companies.acting || companies.list.length > 0) && (
+                        <div className="border-b border-gray-100 px-3 py-2">
+                            <select
+                                className="w-full rounded-md border border-gray-200 bg-gray-50 px-2 py-1.5 text-[13px] font-medium text-gray-800"
+                                value={companies.acting ? String(auth.user?.id) : 'own'}
+                                onChange={(e) => (e.target.value === 'own' ? router.post('/company/back') : router.post(`/company/switch/${e.target.value}`))}
+                            >
+                                <option value="own">{companies.acting ? t('access.back') : companies.current}</option>
+                                {companies.list.map((c) => (
+                                    <option key={c.id} value={String(c.id)}>{c.name}{c.role === 'readonly' ? ' 👁' : ''}</option>
+                                ))}
+                            </select>
+                            {companies.acting && <p className="mt-1 truncate text-[11px] text-amber-700">{t('access.company')}: {companies.current}</p>}
+                        </div>
+                    )}
 
                     {/* Navigation */}
                     <nav className="flex-1 px-3 py-2 overflow-y-auto">

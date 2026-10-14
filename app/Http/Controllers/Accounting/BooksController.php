@@ -245,6 +245,85 @@ class BooksController extends Controller
         return back()->with($r['warnings'] ? 'error' : 'success', $r['warnings'] ? implode(' · ', array_slice($r['warnings'], 0, 3)) : __('books.reposted', ['count' => $r['entries']]));
     }
 
+    /** Ревизорска трага: кој, што, кога променил */
+    public function audit(Request $request): Response
+    {
+        $user = $request->user();
+        $rows = DB::table('activity_log')->leftJoin('users', 'users.id', '=', 'activity_log.actor_id')
+            ->where('activity_log.user_id', $user->id)
+            ->when($request->filled('type'), fn ($q) => $q->where('subject_type', $request->type))
+            ->orderByDesc('activity_log.id')
+            ->paginate(50, ['activity_log.*', 'users.name as actor'])->withQueryString();
+        $rows->getCollection()->transform(function ($r) {
+            $r->changes = $r->changes ? json_decode($r->changes, true) : null;
+            return $r;
+        });
+
+        return Inertia::render('Accounting/Books/Audit', [
+            'rows' => $rows,
+            'types' => DB::table('activity_log')->where('user_id', $user->id)->distinct()->pluck('subject_type'),
+            'filters' => $request->only('type'),
+        ]);
+    }
+
+    /**
+     * Почетна состојба од претходен софтвер: CSV со конто; должи; побарува; [ЕДБ / назив на партнер]
+     * → еден налог „Почетна состојба“ на дадениот датум.
+     */
+    public function importOpening(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $v = $request->validate(['date' => ['required', 'date'], 'file' => ['required', 'file', 'max:2048']]);
+        $this->assertOpen($user, $v['date']);
+        Account::ensureChart($user->id);
+        $codes = Account::where('user_id', $user->id)->pluck('code')->flip();
+        $clients = $user->clients()->get(['id', 'name', 'company', 'tax_number']);
+        $num = fn ($s) => (float) str_replace(['.', ' ', ','], ['', '', '.'], preg_match('/,\d{1,2}$/', trim((string) $s)) ? trim((string) $s) : str_replace(',', '', trim((string) $s)));
+
+        $text = file_get_contents($request->file('file')->getRealPath());
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            $text = mb_convert_encoding($text, 'UTF-8', 'Windows-1251');
+        }
+        $lines = [];
+        $unknown = [];
+        foreach (preg_split('/\r\n|\n|\r/', ltrim($text, "\xEF\xBB\xBF")) as $row) {
+            $c = str_getcsv($row, substr_count($row, ';') >= substr_count($row, ',') ? ';' : ',', '"', '\\');
+            $code = preg_replace('/\D/', '', $c[0] ?? '');
+            if ($code === '' || !isset($c[1])) {
+                continue; // header / empty
+            }
+            if (!$codes->has($code)) {
+                $unknown[] = $code;
+                continue;
+            }
+            $d = $num($c[1] ?? 0);
+            $cr = $num($c[2] ?? 0);
+            if ($d == 0 && $cr == 0) {
+                continue;
+            }
+            $p = trim($c[3] ?? '');
+            $partner = $p === '' ? null : $clients->first(fn ($cl) => ($cl->tax_number && preg_replace('/\D/', '', $cl->tax_number) === preg_replace('/\D/', '', $p)) || mb_strtolower($cl->company ?: $cl->name) === mb_strtolower($p));
+            $lines[] = [$code, $d, $cr, $partner?->id];
+        }
+        if ($unknown) {
+            return back()->with('error', __('books.opening_unknown', ['codes' => implode(', ', array_unique($unknown))]));
+        }
+        $diff = round(array_sum(array_column($lines, 1)) - array_sum(array_column($lines, 2)), 2);
+        if (!$lines || abs($diff) >= 0.01) {
+            return back()->with('error', __('books.entry_unbalanced', ['diff' => number_format($diff, 2, ',', '.')]));
+        }
+
+        DB::transaction(function () use ($user, $v, $lines) {
+            $entry = JournalEntry::create(['user_id' => $user->id, 'date' => $v['date'], 'kind' => 'opening', 'doc_type' => 'opening', 'description' => 'Почетна состојба (увоз)']);
+            foreach ($lines as [$code, $d, $c, $partner]) {
+                JournalLine::create(['journal_entry_id' => $entry->id, 'user_id' => $user->id, 'date' => $v['date'], 'account_code' => $code, 'debit' => $d, 'credit' => $c, 'partner_id' => $partner]);
+            }
+            $this->posting->renumber($user->id);
+        });
+
+        return back()->with('success', __('books.opening_imported', ['count' => count($lines)]));
+    }
+
     private function period(Request $request): array
     {
         $from = $request->get('from', now()->startOfYear()->toDateString());
