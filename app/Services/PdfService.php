@@ -49,7 +49,10 @@ class PdfService
             'taxAmount' => $invoice->tax_amount,
             'total' => $invoice->total,
             'totalDecimals' => $invoice->currency === 'MKD' ? 0 : 2,
-            'notes' => $invoice->notes,
+            // Не-обврзник: задолжителна напомена дека издавачот не е регистриран за ДДВ
+            'notes' => \App\Services\Accounting\VatService::isPayerOn($invoice->user->agency, $invoice->issue_date)
+                ? $invoice->notes
+                : trim(__('vat.non_payer_invoice_note', [], 'mk') . "\n" . $invoice->notes),
             'client' => $invoice->client,
             'branch' => $invoice->branch,
             'agency' => $invoice->user->agency,
@@ -541,7 +544,13 @@ class PdfService
     /**
      * Render a Blade view to an A4 landscape PDF with the configured engine.
      */
-    private function renderLandscapePdf(string $view, array $data, string $prefix): string
+    /** Any form rendered from a blade view on portrait A4 (ДДВ-01, договори, налози…) */
+    public function generateViewPdf(string $view, array $data, string $prefix): string
+    {
+        return $this->renderLandscapePdf($view, $data, $prefix, false);
+    }
+
+    private function renderLandscapePdf(string $view, array $data, string $prefix, bool $landscape = true): string
     {
         $tempDir = storage_path('app/temp');
         if (!is_dir($tempDir)) {
@@ -551,13 +560,13 @@ class PdfService
         $pdfFile = $tempDir . '/' . $prefix . '_' . Str::random(8) . '.pdf';
 
         if (config('app.pdf_engine', 'browsershot') === 'dompdf') {
-            file_put_contents($pdfFile, Pdf::loadView($view, $data)->setPaper('a4', 'landscape')->output());
+            file_put_contents($pdfFile, Pdf::loadView($view, $data)->setPaper('a4', $landscape ? 'landscape' : 'portrait')->output());
             return $pdfFile;
         }
 
         $browsershot = Browsershot::html(view($view, $data)->render())
             ->format('A4')
-            ->landscape()
+            ->landscape($landscape)
             ->margins(0, 0, 0, 0)
             ->showBackground()
             ->waitUntilNetworkIdle()

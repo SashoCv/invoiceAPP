@@ -36,6 +36,7 @@ interface UserData {
     role: string;
     subscription_status: string;
     subscription_expires_at: string | null;
+    plan?: 'basic' | 'accounting';
     trial_ends_at: string | null;
     days_remaining: number | null;
     created_at: string;
@@ -140,6 +141,21 @@ export default function UserShow({ userData }: Props) {
                         <CardTitle className="text-lg">{t('admin.subscription_info')}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
+                        <div>
+                            <p className="text-sm font-medium text-gray-500">{t('books.plan')}</p>
+                            <div className="mt-1 flex gap-1">
+                                {(['basic', 'accounting'] as const).map((p) => (
+                                    <Button
+                                        key={p}
+                                        size="sm"
+                                        variant={(userData.plan ?? 'basic') === p ? 'default' : 'outline'}
+                                        onClick={() => router.post(`/admin/users/${userData.id}/plan`, { plan: p }, { preserveScroll: true })}
+                                    >
+                                        {t(`books.plan_${p}`)}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
                         <div>
                             <p className="text-xs text-gray-400 uppercase tracking-wider mb-1">{t('admin.status')}</p>
                             <Badge variant={statusVariant(userData.subscription_status) as 'success' | 'info' | 'destructive' | 'secondary' | 'gray'}>

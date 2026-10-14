@@ -10,5 +10,7 @@ export function useSubscription() {
         isAdmin: auth.isAdmin,
         expiresAt: auth.subscription?.expiresAt ?? null,
         daysRemaining: auth.subscription?.daysRemaining ?? null,
+        plan: auth.subscription?.plan ?? 'basic',
+        hasAccounting: auth.subscription?.hasAccounting ?? false,
     };
 }

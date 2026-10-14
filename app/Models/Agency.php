@@ -23,6 +23,29 @@ class Agency extends Model
         'authorized_person',
         'logo',
         'display_currency',
+        'vat_status',
+        'vat_period',
+        'vat_registered_from',
+        'legal_form',
+        'activity_code',
+        'activity_description',
+        'signatory_name',
+        'signatory_embg',
+        'signatory_role',
+        'signatory_address',
+        'signatory_email',
+        'signatory_phone',
+        'accountant_name',
+        'accountant_tax_number',
+        'accountant_address',
+        'accountant_email',
+        'accountant_phone',
+        'vat_checklist',
+    ];
+
+    protected $casts = [
+        'vat_registered_from' => 'date',
+        'vat_checklist' => 'array',
     ];
 
     public function user(): BelongsTo

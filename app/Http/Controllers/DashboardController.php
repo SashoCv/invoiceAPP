@@ -158,6 +158,10 @@ class DashboardController extends Controller
             'displayCurrency' => $displayCurrency,
             'from' => $fromDate->format('Y-m-d'),
             'to' => $toDate->format('Y-m-d'),
+            'obligations' => app(\App\Services\Accounting\ObligationsService::class)->for($user),
+            'vatThreshold' => $user->agency?->vat_status === 'non_payer'
+                ? app(\App\Services\Accounting\VatService::class)->threshold($user)
+                : null,
         ]);
     }
 }

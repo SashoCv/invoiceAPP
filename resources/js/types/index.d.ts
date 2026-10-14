@@ -23,6 +23,8 @@ export interface SubscriptionInfo {
     isActive: boolean;
     expiresAt: string | null;
     daysRemaining: number | null;
+    plan: 'basic' | 'accounting';
+    hasAccounting: boolean;
 }
 
 export interface Agency {
@@ -41,8 +43,54 @@ export interface Agency {
     authorized_person: string | null;
     logo: string | null;
     display_currency: string;
+    vat_status?: 'payer' | 'non_payer';
+    vat_period?: 'monthly' | 'quarterly';
+    vat_registered_from?: string | null;
+    legal_form?: string | null;
+    activity_code?: string | null;
+    activity_description?: string | null;
+    signatory_name?: string | null;
+    signatory_embg?: string | null;
+    signatory_role?: string | null;
+    signatory_address?: string | null;
+    signatory_email?: string | null;
+    signatory_phone?: string | null;
+    accountant_name?: string | null;
+    accountant_tax_number?: string | null;
+    accountant_address?: string | null;
+    accountant_email?: string | null;
+    accountant_phone?: string | null;
+    vat_checklist?: Record<string, boolean> | null;
     created_at: string;
     updated_at: string;
+}
+
+export interface VatThreshold {
+    year: number;
+    turnover: number;
+    threshold: number;
+    percent: number;
+    level: 'ok' | 'warning' | 'danger' | 'crossed';
+    previous_year: number;
+    previous_turnover: number;
+    crossed: {
+        date: string;
+        document: string;
+        url: string | null;
+        cumulative: number;
+        liable_from: string;
+        deadline: string;
+        days_left: number;
+        basis: 'during_year' | 'previous_year';
+    } | null;
+}
+
+export interface VatReturnPeriod {
+    from: string;
+    to: string;
+    label: string;
+    due: string;
+    days_left: number;
 }
 
 export interface BankAccount {
@@ -444,6 +492,7 @@ export interface PageProps {
         user: User;
         isAdmin: boolean;
         subscription: SubscriptionInfo | null;
+        vat: { status: 'payer' | 'non_payer'; registeredFrom: string | null } | null;
     };
     impersonating: boolean;
     flash: FlashMessages;

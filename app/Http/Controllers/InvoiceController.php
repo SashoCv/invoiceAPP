@@ -148,6 +148,10 @@ class InvoiceController extends Controller implements HasMiddleware
             'items.*.bundle_id' => ['required_without:items.*.article_id', 'nullable', 'exists:bundles,id'],
         ]);
 
+        if ($error = $this->vatError($request, $validated)) {
+            return back()->withInput()->withErrors($error);
+        }
+
         // Check for duplicate sequence number
         $exists = Invoice::withTrashed()
             ->where('user_id', $request->user()->id)
@@ -276,6 +280,10 @@ class InvoiceController extends Controller implements HasMiddleware
             'items.*.article_id' => ['required_without:items.*.bundle_id', 'nullable', 'exists:articles,id'],
             'items.*.bundle_id' => ['required_without:items.*.article_id', 'nullable', 'exists:bundles,id'],
         ]);
+
+        if ($error = $this->vatError($request, $validated)) {
+            return back()->withInput()->withErrors($error);
+        }
 
         // Check for duplicate sequence number (excluding current invoice)
         $exists = Invoice::withTrashed()
@@ -512,5 +520,23 @@ class InvoiceController extends Controller implements HasMiddleware
                 }
             }
         }
+    }
+
+    /**
+     * Не-обврзник за ДДВ на датумот на фактурата не смее да искажува ДДВ (чл. 32 т.3 ЗДДВ:
+     * искажаниот ДДВ се должи). Returns validation errors, or null when fine.
+     */
+    private function vatError(Request $request, array $validated): ?array
+    {
+        if (\App\Services\Accounting\VatService::isPayerOn($request->user()->agency, $validated['issue_date'])) {
+            return null;
+        }
+        foreach ($validated['items'] as $i => $item) {
+            if ((float) $item['tax_rate'] > 0) {
+                return ["items.{$i}.tax_rate" => __('vat.non_payer_tax_blocked', ['date' => \Carbon\Carbon::parse($validated['issue_date'])->format('d.m.Y')])];
+            }
+        }
+
+        return null;
     }
 }

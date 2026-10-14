@@ -52,6 +52,7 @@ class AdminUserController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role,
+                'plan' => $user->plan ?? 'basic',
                 'subscription_status' => $user->subscriptionStatus(),
                 'subscription_expires_at' => $user->subscription_expires_at?->toISOString(),
                 'trial_ends_at' => $user->trial_ends_at?->toISOString(),
@@ -185,6 +186,15 @@ class AdminUserController extends Controller
         ]);
 
         return back()->with('success', __('admin.subscription_revoked'));
+    }
+
+    /** Пакет: основен или „Сметководство“ */
+    public function setPlan(Request $request, User $user): RedirectResponse
+    {
+        $validated = $request->validate(['plan' => ['required', 'in:basic,accounting']]);
+        $user->update(['plan' => $validated['plan']]);
+
+        return back()->with('success', __('books.plan_changed'));
     }
 
     public function toggleAdmin(Request $request, User $user): RedirectResponse

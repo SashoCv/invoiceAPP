@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import ObligationsCard, { type Obligation } from '@/Components/Accounting/ObligationsCard';
+import type { VatThreshold } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/Components/ui/card';
@@ -42,6 +44,8 @@ interface StatusDistribution {
 }
 
 interface DashboardProps {
+    obligations?: Obligation[];
+    vatThreshold?: VatThreshold | null;
     totalInvoices: number;
     paidInvoices: number;
     pendingInvoices: number;
@@ -79,6 +83,8 @@ export default function Dashboard({
     displayCurrency,
     from,
     to,
+    obligations = [],
+    vatThreshold = null,
 }: DashboardProps) {
     const { t } = useTranslation();
     const [fromDate, setFromDate] = useState(from);
@@ -127,6 +133,8 @@ export default function Dashboard({
                         </Button>
                     </div>
                 </div>
+
+                <ObligationsCard obligations={obligations} vatThreshold={vatThreshold} />
 
                 {/* Main Stats Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">

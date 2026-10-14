@@ -60,6 +60,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/agency', [AgencyController::class, 'edit'])->name('agency');
         Route::put('/agency', [AgencyController::class, 'update'])->name('agency.update');
 
+        // ДДВ и даноци
+        Route::get('/tax', [\App\Http\Controllers\Settings\TaxSettingsController::class, 'edit'])->name('tax');
+        Route::put('/tax', [\App\Http\Controllers\Settings\TaxSettingsController::class, 'update'])->name('tax.update');
+        Route::post('/tax/register', [\App\Http\Controllers\Settings\TaxSettingsController::class, 'register'])->name('tax.register');
+        Route::post('/tax/checklist', [\App\Http\Controllers\Settings\TaxSettingsController::class, 'checklist'])->name('tax.checklist');
+        Route::get('/tax/ddv-01', [\App\Http\Controllers\Settings\TaxSettingsController::class, 'ddv01'])->name('tax.ddv01');
+
         // Bank Accounts
         Route::get('/bank-accounts', [BankAccountController::class, 'index'])->name('bank-accounts');
         Route::post('/bank-accounts', [BankAccountController::class, 'store'])->name('bank-accounts.store');
@@ -226,6 +233,16 @@ Route::middleware('auth')->group(function () {
 
     // Billing
     Route::get('/billing', [BillingController::class, 'index'])->name('billing.index');
+
+    // Пакет „Сметководство“
+    Route::get('accounting/package', [\App\Http\Controllers\Accounting\PackageController::class, 'show'])->name('accounting.package');
+    Route::middleware('accounting')->prefix('accounting')->name('accounting.')->group(function () {
+        Route::get('{section}', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])
+            ->whereIn('section', ['vat', 'payroll', 'assets', 'journal', 'ledger', 'trial-balance', 'year-end', 'annual', 'chart'])
+            ->name('soon');
+    });
+    Route::get('payments', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])->defaults('section', 'payments')->name('payments.index');
+    Route::get('cash', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])->defaults('section', 'cash')->middleware('accounting')->name('cash.index');
 });
 
 // Admin routes
@@ -237,6 +254,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/users/{user}', [AdminUserController::class, 'show'])->name('users.show');
     Route::post('/users/{user}/extend', [AdminUserController::class, 'extend'])->name('users.extend');
     Route::post('/users/{user}/revoke', [AdminUserController::class, 'revoke'])->name('users.revoke');
+    Route::post('/users/{user}/plan', [AdminUserController::class, 'setPlan'])->name('users.plan');
     Route::post('/users/{user}/toggle-admin', [AdminUserController::class, 'toggleAdmin'])->name('users.toggle-admin');
     Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
 

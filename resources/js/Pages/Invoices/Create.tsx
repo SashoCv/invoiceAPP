@@ -14,6 +14,7 @@ import {
     SelectValue,
 } from '@/Components/ui/select';
 import { useTranslation } from '@/hooks/use-translation';
+import { useIsVatPayer } from '@/hooks/use-vat';
 import { formatNumber } from '@/lib/utils';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import type { Client, Article, Invoice, Bundle } from '@/types';
@@ -64,7 +65,7 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
         };
     };
 
-    const { data, setData, post, processing, errors } = useForm<{
+    const { data, setData, post, processing, errors, transform } = useForm<{
         client_id: string;
         branch_id: string;
         currency: string;
@@ -153,10 +154,14 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
         setData('items', items);
     };
 
+    // Не-обврзник за ДДВ на датумот на фактурата: ставките се без ДДВ
+    const isVatPayer = useIsVatPayer(data.issue_date);
+    const effectiveTax = (rate: number) => (isVatPayer ? rate : 0);
+
     const calculateItemTotal = (item: InvoiceItem) => {
         const base = item.quantity * item.unit_price;
         const discounted = base * (1 - (item.discount || 0) / 100) * (1 - (item.additional_discount || 0) / 100);
-        const tax = discounted * (item.tax_rate / 100);
+        const tax = discounted * (effectiveTax(item.tax_rate) / 100);
         return discounted + tax;
     };
 
@@ -169,12 +174,13 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
     const taxAmount = data.items.reduce((sum, item) => {
         const base = item.quantity * item.unit_price;
         const discounted = base * (1 - (item.discount || 0) / 100) * (1 - (item.additional_discount || 0) / 100);
-        return sum + discounted * (item.tax_rate / 100);
+        return sum + discounted * (effectiveTax(item.tax_rate) / 100);
     }, 0);
     const total = subtotal - discountAmount + taxAmount;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        transform((d) => ({ ...d, items: d.items.map((i) => ({ ...i, tax_rate: effectiveTax(i.tax_rate) })) }));
         post('/invoices');
     };
 
@@ -471,9 +477,12 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
                                                 <Input
                                                     type="number"
                                                     step="0.01"
-                                                    value={item.tax_rate}
+                                                    value={effectiveTax(item.tax_rate)}
+                                                    disabled={!isVatPayer}
+                                                    title={!isVatPayer ? t('vat.non_payer_form_hint') : undefined}
                                                     onChange={(e) => updateItem(index, 'tax_rate', parseFloat(e.target.value) || 0)}
                                                     className="mt-1"
+                                                    error={(errors as Record<string, string>)[`items.${index}.tax_rate`]}
                                                 />
                                             </div>
                                             <div>

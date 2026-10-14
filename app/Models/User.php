@@ -131,6 +131,7 @@ class User extends Authenticatable
         'offer_template',
         'password',
         'role',
+        'plan',
         'subscription_expires_at',
         'trial_ends_at',
     ];
@@ -187,6 +188,12 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
+    }
+
+    /** Пакет „Сметководство“ (admins always have it) */
+    public function hasAccounting(): bool
+    {
+        return $this->isAdmin() || ($this->plan === 'accounting' && $this->hasActiveSubscription());
     }
 
     public function hasActiveSubscription(): bool

@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
             'subscribed' => \App\Http\Middleware\EnsureUserIsSubscribed::class,
+            'accounting' => \App\Http\Middleware\EnsureUserHasAccounting::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -33,6 +33,18 @@ import {
     BookText,
     Scale,
     ShieldCheck,
+    Wallet,
+    Banknote,
+    Percent,
+    UserRound,
+    Building,
+    BookOpen,
+    Library,
+    Columns3,
+    CalendarCheck,
+    FileBarChart,
+    ListTree,
+    Lock,
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import type { PageProps } from '@/types';
@@ -42,7 +54,14 @@ interface NavItem {
     href: string;
     icon: React.ElementType;
     active: boolean;
+    /** Ознака „Ново“ (до NEW_UNTIL) */
+    isNew?: boolean;
+    /** Заклучено — само со пакетот „Сметководство“ */
+    locked?: boolean;
 }
+
+/** New menu items carry the „Ново“ badge until this date */
+const NEW_UNTIL = '2027-01-31';
 
 interface NavSection {
     label?: string;
@@ -83,6 +102,9 @@ export default function AppLayout({ children }: PropsWithChildren) {
             });
         }
     }, [flash]);
+
+    const hasAccounting = auth.subscription?.hasAccounting ?? false;
+    const showNew = new Date().toISOString().slice(0, 10) <= NEW_UNTIL;
 
     const navSections: NavSection[] = [
         {
@@ -181,6 +203,13 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     icon: ClipboardList,
                     active: currentPath.startsWith('/offers'),
                 },
+                {
+                    name: t('books.nav_payments'),
+                    href: '/payments',
+                    icon: Wallet,
+                    active: currentPath.startsWith('/payments'),
+                    isNew: true,
+                },
             ],
         },
         {
@@ -226,8 +255,11 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     name: t('navigation.bank_transactions'),
                     href: '/bank-transactions',
                     icon: Landmark,
-                    active: currentPath.startsWith('/bank-transactions'),
+                    active: currentPath.startsWith('/bank-transactions') || currentPath.startsWith('/bank-statements'),
                 },
+                ...(hasAccounting
+                    ? [{ name: t('books.nav_cash'), href: '/cash', icon: Banknote, active: currentPath.startsWith('/cash'), isNew: true }]
+                    : []),
                 {
                     name: t('navigation.section_settings'),
                     href: '/settings/profile',
@@ -235,6 +267,23 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     active: currentPath.startsWith('/settings') || currentPath === '/billing',
                 },
             ],
+        },
+        // Пакет „Сметководство“ — the whole bookkeeping lives in this one section
+        {
+            label: t('books.section'),
+            items: hasAccounting
+                ? [
+                      { name: t('books.nav_vat'), href: '/accounting/vat', icon: Percent },
+                      { name: t('books.nav_payroll'), href: '/accounting/payroll', icon: UserRound },
+                      { name: t('books.nav_assets'), href: '/accounting/assets', icon: Building },
+                      { name: t('books.nav_journal'), href: '/accounting/journal', icon: BookOpen },
+                      { name: t('books.nav_ledger'), href: '/accounting/ledger', icon: Library },
+                      { name: t('books.nav_trial_balance'), href: '/accounting/trial-balance', icon: Columns3 },
+                      { name: t('books.nav_year_end'), href: '/accounting/year-end', icon: CalendarCheck },
+                      { name: t('books.nav_annual'), href: '/accounting/annual', icon: FileBarChart },
+                      { name: t('books.nav_chart'), href: '/accounting/chart', icon: ListTree },
+                  ].map((i) => ({ ...i, active: currentPath.startsWith(i.href), isNew: true }))
+                : [{ name: t('books.section'), href: '/accounting/package', icon: Lock, active: currentPath.startsWith('/accounting'), locked: true }],
         },
     ];
 
@@ -312,7 +361,17 @@ export default function AppLayout({ children }: PropsWithChildren) {
                                             onClick={() => setSidebarOpen(false)}
                                         >
                                             <item.icon className="w-4 h-4" />
-                                            {item.name}
+                                            <span className="flex-1 truncate">{item.name}</span>
+                                            {item.locked && (
+                                                <span title={t('books.locked')}>
+                                                    <Lock className="w-3 h-3 text-gray-400" />
+                                                </span>
+                                            )}
+                                            {item.isNew && showNew && !item.locked && (
+                                                <span className="rounded bg-green-100 px-1.5 py-px text-[9px] font-semibold uppercase text-green-700">
+                                                    {t('books.new')}
+                                                </span>
+                                            )}
                                         </Link>
                                     ))}
                                 </div>

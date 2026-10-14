@@ -47,6 +47,13 @@ class HandleInertiaRequests extends Middleware
                     'isActive' => $user->hasActiveSubscription(),
                     'expiresAt' => $user->subscription_expires_at?->toISOString(),
                     'daysRemaining' => $user->daysRemaining(),
+                    'plan' => $user->plan ?? 'basic',
+                    'hasAccounting' => $user->hasAccounting(),
+                ] : null,
+                // ДДВ статус: не-обврзник не смее да искажува ДДВ на документите
+                'vat' => $user ? [
+                    'status' => $user->agency?->vat_status ?? 'payer',
+                    'registeredFrom' => $user->agency?->vat_registered_from?->toDateString(),
                 ] : null,
             ],
             'impersonating' => $request->session()->has('impersonating_from'),

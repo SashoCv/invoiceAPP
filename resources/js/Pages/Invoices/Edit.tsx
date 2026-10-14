@@ -14,6 +14,7 @@ import {
     SelectValue,
 } from '@/Components/ui/select';
 import { useTranslation } from '@/hooks/use-translation';
+import { useIsVatPayer } from '@/hooks/use-vat';
 import { formatNumber } from '@/lib/utils';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import type { Invoice, Client, Article, Bundle } from '@/types';
@@ -61,7 +62,7 @@ export default function EditInvoice({ invoice, clients, articles, bundles = [] }
 
     const defaultItem: FormItem = { article_id: '', bundle_id: '', description: '', code: '', quantity: 1, unit_price: 0, tax_rate: 18, discount: 0, additional_discount: 0, item_source: 'article' };
 
-    const { data, setData, put, processing, errors } = useForm({
+    const { data, setData, put, processing, errors, transform } = useForm({
         client_id: invoice.client_id.toString(),
         branch_id: (invoice as any).branch_id?.toString() || '',
         currency: invoice.currency,
@@ -141,10 +142,14 @@ export default function EditInvoice({ invoice, clients, articles, bundles = [] }
         setData('items', items);
     };
 
+    // Не-обврзник за ДДВ на датумот на фактурата: ставките се без ДДВ
+    const isVatPayer = useIsVatPayer(data.issue_date);
+    const effectiveTax = (rate: number) => (isVatPayer ? rate : 0);
+
     const calculateItemTotal = (item: FormItem) => {
         const base = item.quantity * item.unit_price;
         const discounted = base * (1 - (item.discount || 0) / 100) * (1 - (item.additional_discount || 0) / 100);
-        const tax = discounted * (item.tax_rate / 100);
+        const tax = discounted * (effectiveTax(item.tax_rate) / 100);
         return discounted + tax;
     };
 
@@ -157,12 +162,13 @@ export default function EditInvoice({ invoice, clients, articles, bundles = [] }
     const taxAmount = data.items.reduce((sum, item) => {
         const base = item.quantity * item.unit_price;
         const discounted = base * (1 - (item.discount || 0) / 100) * (1 - (item.additional_discount || 0) / 100);
-        return sum + discounted * (item.tax_rate / 100);
+        return sum + discounted * (effectiveTax(item.tax_rate) / 100);
     }, 0);
     const total = subtotal - discountAmount + taxAmount;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        transform((d) => ({ ...d, items: d.items.map((i) => ({ ...i, tax_rate: effectiveTax(i.tax_rate) })) }));
         put(`/invoices/${invoice.id}`);
     };
 
@@ -444,9 +450,12 @@ export default function EditInvoice({ invoice, clients, articles, bundles = [] }
                                                 <Input
                                                     type="number"
                                                     step="0.01"
-                                                    value={item.tax_rate}
+                                                    value={effectiveTax(item.tax_rate)}
+                                                    disabled={!isVatPayer}
+                                                    title={!isVatPayer ? t('vat.non_payer_form_hint') : undefined}
                                                     onChange={(e) => updateItem(index, 'tax_rate', parseFloat(e.target.value) || 0)}
                                                     className="mt-1"
+                                                    error={(errors as Record<string, string>)[`items.${index}.tax_rate`]}
                                                 />
                                             </div>
                                             <div>
