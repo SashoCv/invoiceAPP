@@ -45,6 +45,7 @@ import {
     X,
     ChevronDown,
     Eye,
+    Upload,
 } from 'lucide-react';
 import type { BankTransactionBatch, BankTransaction, BankAccount, Invoice, Client, PaginatedData } from '@/types';
 
@@ -323,6 +324,12 @@ export default function BankTransactionsIndex({
                                 </Badge>
                             </div>
                         )}
+                        <Link href="/bank-statements">
+                            <Button variant="outline" size="sm">
+                                <Upload className="w-4 h-4 mr-2" />
+                                {t('bank.import')}
+                            </Button>
+                        </Link>
                         <a href={buildExportUrl()}>
                             <Button variant="outline" size="sm">
                                 <Download className="w-4 h-4 mr-2" />

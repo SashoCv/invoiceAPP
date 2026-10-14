@@ -429,11 +429,9 @@ class ExpenseController extends Controller implements HasMiddleware
     {
         $this->authorize('update', $incomingInvoice);
 
-        $newStatus = $incomingInvoice->status === 'paid' ? 'unpaid' : 'paid';
-        $incomingInvoice->update([
-            'status' => $newStatus,
-            'paid_date' => $newStatus === 'paid' ? now()->toDateString() : null,
-        ]);
+        // Платено by hand = a manual payment of what is still open (see PaymentService)
+        app(\App\Services\Accounting\PaymentService::class)
+            ->setPaidManually($incomingInvoice->user_id, $incomingInvoice, $incomingInvoice->status !== 'paid');
 
         $month = $incomingInvoice->date->format('Y-m');
 

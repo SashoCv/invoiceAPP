@@ -50,9 +50,12 @@ class PdfService
             'total' => $invoice->total,
             'totalDecimals' => $invoice->currency === 'MKD' ? 0 : 2,
             // Не-обврзник: задолжителна напомена дека издавачот не е регистриран за ДДВ
-            'notes' => \App\Services\Accounting\VatService::isPayerOn($invoice->user->agency, $invoice->issue_date)
-                ? $invoice->notes
-                : trim(__('vat.non_payer_invoice_note', [], 'mk') . "\n" . $invoice->notes),
+            // „Повикување на број“ = број на фактурата, за автоматско поврзување на уплатата од изводот
+            'notes' => trim(implode("\n", array_filter([
+                \App\Services\Accounting\VatService::isPayerOn($invoice->user->agency, $invoice->issue_date) ? null : __('vat.non_payer_invoice_note', [], 'mk'),
+                'Повикување на број: ' . $invoice->invoice_number,
+                $invoice->notes,
+            ]))),
             'client' => $invoice->client,
             'branch' => $invoice->branch,
             'agency' => $invoice->user->agency,

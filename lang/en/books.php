@@ -6,6 +6,7 @@ return [
     'new' => 'New',
     'locked' => 'Only with the "Accounting" package',
     'obligations_title' => 'Obligations',
+    'obligation_bank' => ':count bank statement items to match with invoices',
     'obligations_none' => 'No deadlines coming up.',
 
     'nav_payments' => 'Payments',

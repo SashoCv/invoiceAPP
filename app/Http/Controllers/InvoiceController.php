@@ -397,10 +397,20 @@ class InvoiceController extends Controller implements HasMiddleware
         $wasCancelled = $invoice->status === 'cancelled';
         $isCancelled = $validated['status'] === 'cancelled';
 
+        $wasPaid = $invoice->status === 'paid';
         $invoice->update([
             'status' => $validated['status'],
             'paid_date' => $validated['status'] === 'paid' ? now() : null,
         ]);
+
+        // „Платено“ by hand = a manual payment of what is still open; leaving „платено“ removes it
+        $payments = app(\App\Services\Accounting\PaymentService::class);
+        if ($validated['status'] === 'paid' && !$wasPaid) {
+            $payments->setPaidManually($request->user()->id, $invoice, true);
+        } elseif ($wasPaid && $validated['status'] !== 'paid') {
+            $payments->setPaidManually($request->user()->id, $invoice, false);
+            $invoice->forceFill(['status' => $validated['status']])->saveQuietly();
+        }
 
         // Cancelling gives the stock back; un-cancelling takes it out again
         if (!$wasCancelled && $isCancelled) {

@@ -6,6 +6,7 @@ return [
     'new' => 'Ново',
     'locked' => 'Само со пакетот „Сметководство“',
     'obligations_title' => 'Обврски',
+    'obligation_bank' => ':count ставки од изводите за поврзување со фактури',
     'obligations_none' => 'Нема обврски со рок наскоро.',
 
     'nav_payments' => 'Плаќања',

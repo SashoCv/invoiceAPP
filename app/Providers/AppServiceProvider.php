@@ -19,6 +19,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Short names for polymorphic links (плаќања, книжења)
+        \Illuminate\Database\Eloquent\Relations\Relation::morphMap([
+            'invoice' => \App\Models\Invoice::class,
+            'incoming_invoice' => \App\Models\IncomingInvoice::class,
+            'pdd_calculation' => \App\Models\PddCalculation::class,
+            'bank_transaction' => \App\Models\BankTransaction::class,
+        ]);
     }
 }

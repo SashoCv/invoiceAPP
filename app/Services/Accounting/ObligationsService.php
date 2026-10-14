@@ -37,6 +37,13 @@ class ObligationsService
             }
         }
 
+        // Изводи: уплати за потврда / неповрзани
+        $toMatch = \App\Models\BankTransaction::where('user_id', $user->id)->whereNotNull('bank_statement_id')
+            ->whereIn('match_status', ['suggested', 'unmatched'])->where('date', '>=', $today->copy()->subMonths(3))->count();
+        if ($toMatch > 0) {
+            $items[] = $this->item('bank_match', __('books.obligation_bank', ['count' => $toMatch]), null, null, null, '/bank-statements', 'warning');
+        }
+
         // е-ПДД: прифатени а неплатени пресметки, и пресметки без рекапитулација од УЈП
         if ($user->hasAccounting()) {
             foreach (\App\Models\PddCalculation::where('user_id', $user->id)->whereIn('status', ['draft', 'submitted', 'accepted'])->get() as $c) {

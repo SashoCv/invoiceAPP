@@ -21,6 +21,15 @@ class BankTransaction extends Model
         'batch_id',
         'batch_number',
         'batch_year',
+        'bank_statement_id',
+        'counterparty_name',
+        'counterparty_account',
+        'counterparty_tax_number',
+        'payment_reference',
+        'external_id',
+        'match_status',
+        'match_suggestion',
+        'category',
     ];
 
     protected function casts(): array
@@ -28,6 +37,7 @@ class BankTransaction extends Model
         return [
             'amount' => 'decimal:2',
             'date' => 'date',
+            'match_suggestion' => 'array',
         ];
     }
 
@@ -49,5 +59,15 @@ class BankTransaction extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function statement(): BelongsTo
+    {
+        return $this->belongsTo(BankStatement::class, 'bank_statement_id');
+    }
+
+    public function allocations(): \Illuminate\Database\Eloquent\Relations\MorphMany
+    {
+        return $this->morphMany(PaymentAllocation::class, 'source');
     }
 }

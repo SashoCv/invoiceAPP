@@ -244,17 +244,9 @@ class BankTransactionController extends Controller implements HasMiddleware
                     ...$items[$i],
                 ]);
 
-                // Handle invoice unlink
+                // Handle invoice unlink — its allocations go with it
                 if ($oldInvoiceId && $oldInvoiceId != $newInvoiceId) {
-                    $otherTransactions = BankTransaction::where('invoice_id', $oldInvoiceId)
-                        ->where('id', '!=', $existing->id)
-                        ->exists();
-                    if (!$otherTransactions) {
-                        $oldInvoice = Invoice::find($oldInvoiceId);
-                        if ($oldInvoice && $oldInvoice->status === 'paid') {
-                            $oldInvoice->update(['status' => 'unpaid', 'paid_date' => null]);
-                        }
-                    }
+                    app(\App\Services\Accounting\PaymentService::class)->removeForSource($existing);
                 }
 
                 // Handle invoice link
@@ -331,15 +323,19 @@ class BankTransactionController extends Controller implements HasMiddleware
             ->with('success', __('toast.bank_transaction_deleted'));
     }
 
+    /** A transaction linked to an invoice pays it — up to what is still open (делумно плаќање) */
     private function handleInvoiceLink(BankTransaction $transaction): void
     {
-        if ($transaction->invoice_id) {
-            $invoice = Invoice::find($transaction->invoice_id);
-            if ($invoice && in_array($invoice->status, ['draft', 'sent', 'unpaid', 'overdue'])) {
-                $invoice->update([
-                    'status' => 'paid',
-                    'paid_date' => $transaction->date,
-                ]);
+        if ($transaction->invoice_id && $transaction->type === 'income') {
+            $invoice = Invoice::where('user_id', $transaction->user_id)->find($transaction->invoice_id);
+            $payments = app(\App\Services\Accounting\PaymentService::class);
+            $payments->removeForSource($transaction);
+            if ($invoice) {
+                $amount = min((float) $transaction->amount, max(0, $payments->openAmount($invoice)));
+                if ($amount > 0) {
+                    $payments->allocate($transaction->user_id, $invoice, $amount, $transaction->date, $transaction);
+                }
+                $transaction->update(['match_status' => 'matched']);
             }
         }
     }
@@ -360,17 +356,6 @@ class BankTransactionController extends Controller implements HasMiddleware
 
     private function revertInvoiceIfNeeded(BankTransaction $transaction): void
     {
-        if ($transaction->invoice_id) {
-            $otherTransactions = BankTransaction::where('invoice_id', $transaction->invoice_id)
-                ->where('id', '!=', $transaction->id)
-                ->exists();
-
-            if (!$otherTransactions) {
-                $invoice = Invoice::find($transaction->invoice_id);
-                if ($invoice && $invoice->status === 'paid') {
-                    $invoice->update(['status' => 'unpaid', 'paid_date' => null]);
-                }
-            }
-        }
+        app(\App\Services\Accounting\PaymentService::class)->removeForSource($transaction);
     }
 }

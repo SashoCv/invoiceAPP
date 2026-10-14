@@ -257,7 +257,24 @@ Route::middleware('auth')->group(function () {
             ->whereIn('section', ['vat', 'assets', 'journal', 'ledger', 'trial-balance', 'year-end', 'annual', 'chart'])
             ->name('soon');
     });
-    Route::get('payments', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])->defaults('section', 'payments')->name('payments.index');
+    // Плаќања: отворени ставки, историја, ИОС
+    Route::get('payments', [\App\Http\Controllers\PaymentController::class, 'index'])->name('payments.index');
+    Route::get('payments/ios/{partner}', [\App\Http\Controllers\PaymentController::class, 'ios'])->whereNumber('partner')->name('payments.ios');
+
+    // Изводи: увоз, автоматско поврзување, распределба
+    Route::controller(\App\Http\Controllers\BankStatementController::class)->group(function () {
+        Route::get('bank-statements', 'index')->name('bank-statements.index');
+        Route::post('bank-statements/import', 'import')->name('bank-statements.import');
+        Route::get('bank-statements/{bankStatement}', 'show')->name('bank-statements.show');
+        Route::put('bank-statements/{bankStatement}', 'update')->name('bank-statements.update');
+        Route::delete('bank-statements/{bankStatement}', 'destroy')->name('bank-statements.destroy');
+        Route::post('bank-statements/{bankStatement}/rematch', 'rematch')->name('bank-statements.rematch');
+        Route::get('bank-transactions/{transaction}/open-documents', 'openDocuments')->name('bank-transactions.open-documents');
+        Route::post('bank-transactions/{transaction}/allocate', 'allocate')->name('bank-transactions.allocate');
+        Route::post('bank-transactions/{transaction}/confirm', 'confirm')->name('bank-transactions.confirm');
+        Route::post('bank-transactions/{transaction}/status', 'setStatus')->name('bank-transactions.status');
+        Route::delete('payment-allocations/{allocation}', 'unallocate')->name('payment-allocations.destroy');
+    });
     Route::get('cash', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])->defaults('section', 'cash')->middleware('accounting')->name('cash.index');
 });
 
