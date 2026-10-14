@@ -36,7 +36,7 @@ import Pagination from '@/Components/Pagination';
 import DeleteConfirmDialog from '@/Components/DeleteConfirmDialog';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatDate, formatNumber } from '@/lib/utils';
-import { Plus, Eye, Copy, Pencil, Trash2, FileText, RotateCcw, Download, Send, RefreshCw, Printer, Calculator } from 'lucide-react';
+import { Plus, Eye, Copy, Pencil, Trash2, FileText, RotateCcw, Download, Send, RefreshCw, Printer, Calculator, FileCode2 } from 'lucide-react';
 import ActionDropdown from '@/Components/ActionDropdown';
 import EmptyState from '@/Components/EmptyState';
 import SortableTableHead from '@/Components/SortableTableHead';
@@ -330,6 +330,9 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, filters 
                                                     className="text-sm font-medium text-blue-600 hover:text-blue-800"
                                                 >
                                                     {invoice.invoice_number}
+                                                    {(invoice as { efaktura_status?: string | null }).efaktura_status && (
+                                                        <span className="ml-1.5 rounded bg-indigo-50 px-1 text-[10px] font-semibold text-indigo-600" title={t('efaktura.title')}>е</span>
+                                                    )}
                                                 </Link>
                                             </TableCell>
                                             <TableCell className="hidden md:table-cell">
@@ -409,6 +412,14 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, filters 
                                                                 href: `/invoices/${invoice.id}/output-calculation/preview`,
                                                                 external: true,
                                                                 target: '_blank',
+                                                            },
+                                                            {
+                                                                label: (invoice as { efaktura_status?: string | null }).efaktura_status ? t('efaktura.open') : t('efaktura.make'),
+                                                                icon: FileCode2,
+                                                                onClick: () => ((invoice as { efaktura_status?: string | null }).efaktura_status
+                                                                    ? router.visit('/e-invoices')
+                                                                    : router.post('/e-invoices', { ids: [invoice.id] })),
+                                                                disabled: !isActive,
                                                             },
                                                             {
                                                                 label: t('invoices.change_status'),

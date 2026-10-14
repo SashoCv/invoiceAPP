@@ -567,7 +567,7 @@ class InvoiceController extends Controller implements HasMiddleware
     {
         $this->authorize('update', $invoice);
         $v = $request->validate([
-            'efaktura_status' => ['nullable', 'in:sent,accepted,rejected'],
+            'efaktura_status' => ['nullable', 'in:ready,sent,accepted,rejected'],
             'efaktura_id' => ['nullable', 'string', 'max:80'],
         ]);
         $invoice->update($v + ['efaktura_sent_at' => $v['efaktura_status'] ? ($invoice->efaktura_sent_at ?? now()) : null]);

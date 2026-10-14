@@ -199,6 +199,11 @@ Route::middleware('auth')->group(function () {
     Route::get('invoices/{invoice}/output-calculation/preview', [PdfController::class, 'outputCalculationPreview'])->name('invoices.output-calculation.preview');
     Route::post('invoices/{id}/restore', [InvoiceController::class, 'restore'])->name('invoices.restore');
     Route::delete('invoices/{id}/force-delete', [InvoiceController::class, 'forceDelete'])->name('invoices.force-delete');
+    // е-Фактури
+    Route::get('e-invoices', [\App\Http\Controllers\EInvoiceController::class, 'index'])->name('e-invoices.index');
+    Route::post('e-invoices', [\App\Http\Controllers\EInvoiceController::class, 'store'])->middleware('subscribed')->name('e-invoices.store');
+    Route::put('e-invoices/{invoice}', [\App\Http\Controllers\EInvoiceController::class, 'update'])->middleware('subscribed')->name('e-invoices.update');
+    Route::get('e-invoices/zip', [\App\Http\Controllers\EInvoiceController::class, 'zip'])->name('e-invoices.zip');
     Route::get('invoices/{invoice}/ubl', [InvoiceController::class, 'ubl'])->name('invoices.ubl');
     Route::post('invoices/{invoice}/efaktura', [InvoiceController::class, 'efaktura'])->name('invoices.efaktura');
     Route::patch('invoices/{invoice}/status', [InvoiceController::class, 'updateStatus'])->name('invoices.update-status');

@@ -46,6 +46,7 @@ import {
     FileBarChart,
     ListTree,
     Lock,
+    FileCode2,
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import type { PageProps } from '@/types';
@@ -203,6 +204,13 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     href: '/offers',
                     icon: ClipboardList,
                     active: currentPath.startsWith('/offers'),
+                },
+                {
+                    name: t('efaktura.nav'),
+                    href: '/e-invoices',
+                    icon: FileCode2,
+                    active: currentPath.startsWith('/e-invoices'),
+                    isNew: true,
                 },
                 {
                     name: t('books.nav_payments'),
