@@ -251,6 +251,15 @@ Route::middleware('auth')->group(function () {
             Route::post('calculations/{calculation}/recap', 'uploadRecap')->name('calculations.recap.upload');
             Route::get('calculations/{calculation}/recap', 'recap')->name('calculations.recap');
             Route::get('calculations/{calculation}/csv', 'calculationCsv')->name('calculations.csv');
+            Route::post('employees', 'storeEmployee')->name('employees.store');
+            Route::put('employees/{employee}', 'updateEmployee')->name('employees.update');
+            Route::post('runs', 'storeRun')->name('runs.store');
+            Route::get('runs/{run}', 'showRun')->name('runs.show');
+            Route::put('runs/{run}', 'updateRun')->name('runs.update');
+            Route::delete('runs/{run}', 'destroyRun')->name('runs.destroy');
+            Route::put('runs/{run}/items/{item}', 'updateRunItem')->name('runs.items.update');
+            Route::get('runs/{run}/csv', 'runCsv')->name('runs.csv');
+            Route::get('runs/{run}/payslips', 'payslips')->name('runs.payslips');
         });
 
         // Деловни книги
@@ -276,9 +285,26 @@ Route::middleware('auth')->group(function () {
             Route::get('xls', 'xls')->name('xls');
         });
 
-        Route::get('{section}', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])
-            ->whereIn('section', ['assets', 'year-end', 'annual'])
-            ->name('soon');
+        // Основни средства
+        Route::get('assets', [\App\Http\Controllers\Accounting\AssetController::class, 'index'])->name('assets.index');
+        Route::post('assets', [\App\Http\Controllers\Accounting\AssetController::class, 'store'])->name('assets.store');
+        Route::put('assets/{asset}', [\App\Http\Controllers\Accounting\AssetController::class, 'update'])->name('assets.update');
+        Route::delete('assets/{asset}', [\App\Http\Controllers\Accounting\AssetController::class, 'destroy'])->name('assets.destroy');
+
+        // Затворање на година, попис, годишна сметка, архива
+        Route::controller(\App\Http\Controllers\Accounting\YearEndController::class)->group(function () {
+            Route::get('year-end', 'index')->name('year-end');
+            Route::post('year-end/fx', 'postFx')->name('year-end.fx');
+            Route::post('year-end/tax', 'saveTax')->name('year-end.tax');
+            Route::post('year-end/close', 'close')->name('year-end.close');
+            Route::post('year-end/reopen', 'reopen')->name('year-end.reopen');
+            Route::get('year-end/stock-count', 'stockCount')->name('year-end.stock-count');
+            Route::post('year-end/stock-count', 'saveStockCount')->name('year-end.stock-count.save');
+            Route::get('year-end/stock-count/pdf', 'stockCountPdf')->name('year-end.stock-count.pdf');
+            Route::get('year-end/archive', 'archive')->name('year-end.archive');
+            Route::get('annual', 'annual')->name('annual');
+            Route::get('annual/pdf', 'annualPdf')->name('annual.pdf');
+        });
     });
     // Плаќања: отворени ставки, историја, ИОС
     Route::get('payments', [\App\Http\Controllers\PaymentController::class, 'index'])->name('payments.index');

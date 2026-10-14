@@ -108,6 +108,10 @@ return [
     'map_travel_advances' => 'Аконтации за службен пат',
     'map_fx_gain' => 'Позитивни курсни разлики',
     'map_fx_loss' => 'Негативни курсни разлики',
+    'map_salaries_expense' => 'Бруто плати (трошок)',
+    'map_salaries_payable' => 'Обврски за нето плати',
+    'map_contributions_payable' => 'Обврски за придонеси',
+    'map_depreciation' => 'Амортизација (трошок)',
     'obligations_none' => 'Нема обврски со рок наскоро.',
 
     'nav_payments' => 'Плаќања',

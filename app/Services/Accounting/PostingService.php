@@ -56,7 +56,7 @@ class PostingService
             'invoices' => 'updated_at', 'invoice_items' => null, 'shopify_orders' => 'updated_at', 'goods_receipts' => 'updated_at',
             'goods_issues' => 'updated_at', 'stock_movements' => 'created_at', 'incoming_invoices' => 'updated_at', 'expenses' => 'updated_at',
             'bank_transactions' => 'updated_at', 'payment_allocations' => 'updated_at', 'pdd_calculations' => 'updated_at',
-            'cash_entries' => 'updated_at', 'vat_returns' => 'updated_at',
+            'cash_entries' => 'updated_at', 'vat_returns' => 'updated_at', 'payroll_runs' => 'updated_at', 'fixed_assets' => 'updated_at',
         ] as $table => $stamp) {
             $q = $table === 'invoice_items'
                 ? DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')->where('invoices.user_id', $user->id)
@@ -101,6 +101,7 @@ class PostingService
             $this->incomingInvoices($user),
             $this->cashExpenses($user),
             $this->payroll($user),
+            $this->depreciation($user),
             $this->bank($user),
             $this->cash($user),
             $this->manualPayments($user),
@@ -338,6 +339,16 @@ class PostingService
     private function payroll(User $user): array
     {
         $out = [];
+        // Плати: бруто трошок / нето обврска кон вработените, придонеси и ПДД
+        foreach (\App\Models\PayrollRun::where('user_id', $user->id)->get() as $r) {
+            $date = Carbon::createFromFormat('Y-m', $r->period)->endOfMonth()->toDateString();
+            $out[] = $this->entry($date, 'payroll', "payroll:{$r->id}", 'Плата за ' . Carbon::createFromFormat('Y-m', $r->period)->format('m.Y'), [
+                [$this->acc('salaries_expense'), $r->gross, 0],
+                [$this->acc('salaries_payable'), 0, $r->net],
+                [$this->acc('contributions_payable'), 0, $r->contributions],
+                [$this->acc('pit_payable'), 0, $r->pit],
+            ]);
+        }
         foreach (PddCalculation::where('user_id', $user->id)->whereIn('status', ['submitted', 'accepted', 'paid'])->with('contracts')->get() as $c) {
             $date = $c->payment_date->toDateString();
             $lines = [[$this->acc('services_expense'), (float) $c->gross, 0]];
@@ -402,6 +413,7 @@ class PostingService
                     $tx->category === 'bank_fee' => 'bank_fees',
                     $tx->category === 'tax' => 'other_taxes',
                     $tx->category === 'payroll' => 'individuals',
+                    $tx->category === 'salary' => 'salaries_payable',
                     $tx->category === 'expense' => 'other_expense',
                     default => 'suspense_out',
                 };
@@ -415,6 +427,39 @@ class PostingService
         }
 
         return $out;
+    }
+
+    /** Амортизација: месечно по средство, групирано во еден налог по месец (Д 432 / П 019 или 009) */
+    private function depreciation(User $user): array
+    {
+        $byMonth = [];
+        foreach (\App\Models\FixedAsset::where('user_id', $user->id)->get() as $a) {
+            $group = config('fixed_assets.groups')[$a->group_code] ?? [];
+            $accumulated = $group['accumulated'] ?? '019';
+            foreach ($a->schedule(now()->endOfMonth()->toDateString()) as $month => $amount) {
+                $byMonth[$month][$accumulated] = ($byMonth[$month][$accumulated] ?? 0) + $amount;
+            }
+            // Расходување / продажба: сегашната вредност оди на расход (460)
+            if ($a->disposed_at) {
+                $book = $a->bookValue($a->disposed_at->toDateString());
+                $acc = $group['account'] ?? '013';
+                $out[] = $this->entry($a->disposed_at->toDateString(), 'asset_disposal', "asset-disposal:{$a->id}", 'Расходување на основно средство ' . $a->name, [
+                    [$accumulated, $a->cost - $book, 0],
+                    ['460', $book, 0],
+                    [$acc, 0, $a->cost],
+                ]);
+            }
+        }
+        foreach ($byMonth as $month => $accounts) {
+            $date = Carbon::createFromFormat('Y-m', $month)->endOfMonth()->toDateString();
+            $lines = [[$this->acc('depreciation'), array_sum($accounts), 0]];
+            foreach ($accounts as $acc => $amount) {
+                $lines[] = [(string) $acc, 0, $amount];
+            }
+            $out[] = $this->entry($date, 'depreciation', "depreciation:{$month}", 'Амортизација за ' . Carbon::createFromFormat('Y-m', $month)->format('m.Y'), $lines);
+        }
+
+        return $out ?? [];
     }
 
     /** Благајна: уплатници и исплатници, по распределба на фактура или по вид */

@@ -108,6 +108,10 @@ return [
     'map_travel_advances' => 'Travel advances',
     'map_fx_gain' => 'Exchange gains',
     'map_fx_loss' => 'Exchange losses',
+    'map_salaries_expense' => 'Gross salaries (expense)',
+    'map_salaries_payable' => 'Net salaries payable',
+    'map_contributions_payable' => 'Contributions payable',
+    'map_depreciation' => 'Depreciation (expense)',
     'obligations_none' => 'No deadlines coming up.',
 
     'nav_payments' => 'Payments',

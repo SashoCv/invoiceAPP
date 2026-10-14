@@ -38,6 +38,152 @@ class PayrollController extends Controller
             'people' => $user->clients()->where('kind', 'individual')->orderBy('name')->get(['id', 'name', 'embg', 'address', 'city', 'bank_account', 'bank_name']),
             'incomeTypes' => IncomeType::orderBy('code')->get(['code', 'group_code', 'group_name', 'name', 'tax_rate', 'normalized_costs']),
             'nextNumber' => $this->nextNumber($user->id, 'contract', now()->year),
+            'employees' => \App\Models\Employee::where('user_id', $user->id)->orderBy('name')->get(),
+            'runs' => \App\Models\PayrollRun::where('user_id', $user->id)->withCount('items')->orderByDesc('period')->get(),
+            'rates' => \App\Models\PayrollRate::forYear(now()->year),
+        ]);
+    }
+
+    // --- Вработени и плати (МПИН)
+
+    public function storeEmployee(Request $request): RedirectResponse
+    {
+        \App\Models\Employee::create($this->validateEmployee($request) + ['user_id' => $request->user()->id]);
+
+        return back()->with('success', __('payroll.employee_saved'));
+    }
+
+    public function updateEmployee(Request $request, \App\Models\Employee $employee): RedirectResponse
+    {
+        $this->own($request, $employee);
+        $employee->update($this->validateEmployee($request));
+
+        return back()->with('success', __('payroll.employee_saved'));
+    }
+
+    /** Нова пресметка на плата за месец за сите активни вработени */
+    public function storeRun(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $v = $request->validate(['period' => ['required', 'date_format:Y-m'], 'payment_date' => ['required', 'date']]);
+        if (\App\Models\PayrollRun::where('user_id', $user->id)->where('period', $v['period'])->exists()) {
+            return back()->with('error', __('payroll.run_exists', ['period' => $v['period']]));
+        }
+        $start = Carbon::createFromFormat('Y-m', $v['period'])->startOfMonth();
+        $rates = \App\Models\PayrollRate::forYear($start->year);
+        $employees = \App\Models\Employee::where('user_id', $user->id)->where('start_date', '<=', $start->copy()->endOfMonth())
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $start))->get();
+        if ($employees->isEmpty()) {
+            return back()->with('error', __('payroll.no_employees'));
+        }
+
+        $run = DB::transaction(function () use ($user, $v, $employees, $rates) {
+            $run = \App\Models\PayrollRun::create(['user_id' => $user->id, 'period' => $v['period'], 'payment_date' => $v['payment_date']]);
+            foreach ($employees as $e) {
+                $c = $e->salary_basis === 'gross'
+                    ? \App\Services\Payroll\SalaryCalculator::fromGross($rates, $e->salary, $e->personal_allowance)
+                    : \App\Services\Payroll\SalaryCalculator::fromNet($rates, $e->salary, $e->personal_allowance);
+                $run->items()->create(['employee_id' => $e->id, 'hours' => round($e->hours_per_week * 52 / 12, 1)] + collect($c)->except('contributions')->all());
+            }
+            $this->refreshRun($run);
+
+            return $run;
+        });
+
+        return redirect("/accounting/payroll/runs/{$run->id}")->with('success', __('payroll.run_created'));
+    }
+
+    public function showRun(Request $request, \App\Models\PayrollRun $run): Response
+    {
+        $this->own($request, $run);
+
+        return Inertia::render('Accounting/Payroll/Run', [
+            'run' => $run->load('items.employee'),
+            'rates' => \App\Models\PayrollRate::forYear((int) substr($run->period, 0, 4)),
+        ]);
+    }
+
+    /** Измена на бруто износ на ставка (прекувремена работа, боледување, бонус…) */
+    public function updateRunItem(Request $request, \App\Models\PayrollRun $run, \App\Models\PayrollItem $item): RedirectResponse
+    {
+        $this->own($request, $run);
+        abort_unless($item->payroll_run_id === $run->id && $run->status === 'draft', 422);
+        $v = $request->validate(['gross' => ['required', 'numeric', 'min:0']]);
+        $rates = \App\Models\PayrollRate::forYear((int) substr($run->period, 0, 4));
+        $item->update(collect(\App\Services\Payroll\SalaryCalculator::fromGross($rates, (float) $v['gross'], $item->employee->personal_allowance))->except('contributions')->all());
+        $this->refreshRun($run);
+
+        return back();
+    }
+
+    public function updateRun(Request $request, \App\Models\PayrollRun $run): RedirectResponse
+    {
+        $this->own($request, $run);
+        $run->update($request->validate(['status' => ['required', 'in:draft,submitted,paid']]));
+
+        return back()->with('success', __('payroll.run_saved'));
+    }
+
+    public function destroyRun(Request $request, \App\Models\PayrollRun $run): RedirectResponse
+    {
+        $this->own($request, $run);
+        abort_if($run->status === 'paid', 422);
+        $run->delete();
+
+        return redirect('/accounting/payroll?tab=employees')->with('success', __('payroll.run_deleted'));
+    }
+
+    /** Податоци за МПИН (по вработен) за внес / проверка во е-ПДД */
+    public function runCsv(Request $request, \App\Models\PayrollRun $run)
+    {
+        $this->own($request, $run);
+        $run->load('items.employee');
+
+        return response()->streamDownload(function () use ($run) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['ЕМБГ', 'Име и презиме', 'Часови', 'Бруто', 'ПИО', 'Здравство', 'Вработување', 'Дополнително', 'Лично ослободување', 'Даночна основа', 'ПДД', 'Нето', 'Сметка']);
+            foreach ($run->items as $i) {
+                fputcsv($out, [$i->employee->embg, $i->employee->name, $i->hours, $i->gross, $i->pio, $i->health, $i->employment, $i->additional, $i->allowance, $i->tax_base, $i->pit, $i->net, $i->employee->bank_account]);
+            }
+            fclose($out);
+        }, "MPIN-{$run->period}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** Платни листи (PDF) */
+    public function payslips(Request $request, \App\Models\PayrollRun $run, PdfService $pdf): BinaryFileResponse
+    {
+        $this->own($request, $run);
+        $file = $pdf->generateViewPdf('pdf.payslips', ['run' => $run->load('items.employee'), 'agency' => $request->user()->agency], 'payslips');
+
+        return response()->file($file, ['Content-Type' => 'application/pdf']);
+    }
+
+    private function refreshRun(\App\Models\PayrollRun $run): void
+    {
+        $items = $run->items()->get();
+        $run->update([
+            'gross' => $items->sum('gross'),
+            'contributions' => $items->sum(fn ($i) => $i->pio + $i->health + $i->employment + $i->additional),
+            'pit' => $items->sum('pit'),
+            'net' => $items->sum('net'),
+        ]);
+    }
+
+    private function validateEmployee(Request $request): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'embg' => ['required', 'digits:13'],
+            'position' => ['nullable', 'string', 'max:255'],
+            'start_date' => ['required', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'hours_per_week' => ['required', 'numeric', 'min:1', 'max:60'],
+            'salary_basis' => ['required', 'in:net,gross'],
+            'salary' => ['required', 'numeric', 'min:1'],
+            'bank_account' => ['nullable', 'string', 'max:50'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'personal_allowance' => ['boolean'],
         ]);
     }
 

@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { FileText, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import Employees, { type Employee, type Run, type Rates } from './Employees';
 
 interface Person { id: number; name: string; embg: string | null; bank_account: string | null }
 interface IncomeType { code: string; group_code: string; group_name: string; name: string; tax_rate: number; normalized_costs: number }
@@ -34,6 +35,9 @@ interface Props {
     people: Person[];
     incomeTypes: IncomeType[];
     nextNumber: string;
+    employees: Employee[];
+    runs: Run[];
+    rates: Rates;
 }
 
 export const STATUS_TONE: Record<string, string> = {
@@ -65,7 +69,7 @@ function calc(type: IncomeType | undefined, amount: number, basis: 'net' | 'gros
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function PayrollIndex({ tab, contracts, calculations, people, incomeTypes, nextNumber }: Props) {
+export default function PayrollIndex({ tab, contracts, calculations, people, incomeTypes, nextNumber, employees, runs, rates }: Props) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState<Contract | null>(null);
     const [open, setOpen] = useState(false);
@@ -275,9 +279,7 @@ export default function PayrollIndex({ tab, contracts, calculations, people, inc
                 </Card>
             )}
 
-            {tab === 'employees' && (
-                <Card><CardContent className="py-12 text-center text-gray-500">{t('payroll.employees_soon')}</CardContent></Card>
-            )}
+            {tab === 'employees' && <Employees employees={employees} runs={runs} rates={rates} />}
 
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="max-w-2xl">

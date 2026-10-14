@@ -43,6 +43,7 @@ return [
     'category_card_settlement' => 'Прилив од картички',
     'category_bank_fee' => 'Провизија',
     'category_tax' => 'Данок / придонес',
+    'category_salary' => 'Исплата на плати',
     'category_payroll' => 'Исплата (е-ПДД / плати)',
     'category_expense' => 'Трошок',
     'category_transfer' => 'Пренос меѓу сметки',

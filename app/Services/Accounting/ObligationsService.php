@@ -45,6 +45,13 @@ class ObligationsService
             $items[] = $this->item('bank_match', __('books.obligation_bank', ['count' => $toMatch]), null, null, null, '/bank-statements', 'warning');
         }
 
+        // МПИН: пресметка на плата што не е поднесена (рок 10-ти во наредниот месец)
+        foreach (\App\Models\PayrollRun::where('user_id', $user->id)->where('status', 'draft')->get() as $r) {
+            $due = Carbon::createFromFormat('Y-m', $r->period)->startOfMonth()->addMonth()->day(10);
+            $items[] = $this->item("mpin_{$r->id}", __('payroll.obligation_mpin', ['period' => $r->period]), null, $due->toDateString(),
+                (int) $today->copy()->startOfDay()->diffInDays($due, false), "/accounting/payroll/runs/{$r->id}");
+        }
+
         // е-ПДД: прифатени а неплатени пресметки, и пресметки без рекапитулација од УЈП
         if ($user->hasAccounting()) {
             foreach (\App\Models\PddCalculation::where('user_id', $user->id)->whereIn('status', ['draft', 'submitted', 'accepted'])->get() as $c) {

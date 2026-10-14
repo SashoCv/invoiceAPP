@@ -43,6 +43,7 @@ return [
     'category_card_settlement' => 'Card settlement',
     'category_bank_fee' => 'Bank fee',
     'category_tax' => 'Tax / contribution',
+    'category_salary' => 'Salary payment',
     'category_payroll' => 'Payout (e-PIT / payroll)',
     'category_expense' => 'Expense',
     'category_transfer' => 'Transfer between accounts',
