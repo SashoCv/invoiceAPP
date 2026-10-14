@@ -15,7 +15,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber, sanitizeIntegerInput } from '@/lib/utils';
 import { ArrowLeft, Plus, Trash2, Package } from 'lucide-react';
-import ReceiptTypeFields, { type ReceiptType } from '@/Components/Inventory/ReceiptTypeFields';
+import ReceiptTypeFields, { type ReceiptType, type SupplierOption } from '@/Components/Inventory/ReceiptTypeFields';
 
 interface ArticleOption {
     id: number;
@@ -49,6 +49,8 @@ interface GoodsReceipt {
     type: ReceiptType;
     invoice_id: number | null;
     dependent_costs: number | string;
+    supplier_id?: number | null;
+    incoming_invoice_id?: number | null;
 }
 
 interface Props {
@@ -56,9 +58,10 @@ interface Props {
     articles: ArticleOption[];
     movements: Movement[];
     invoices: { id: number; label: string }[];
+    suppliers?: SupplierOption[];
 }
 
-export default function EditGoodsReceipt({ receipt, articles, movements, invoices }: Props) {
+export default function EditGoodsReceipt({ receipt, articles, movements, invoices, suppliers = [] }: Props) {
     const { t } = useTranslation();
     const [items, setItems] = useState<ReceiptItem[]>(
         movements.map((m) => ({
@@ -75,6 +78,8 @@ export default function EditGoodsReceipt({ receipt, articles, movements, invoice
         type: (receipt.type || 'purchase') as ReceiptType,
         invoice_id: receipt.invoice_id ? String(receipt.invoice_id) : '',
         dependent_costs: Number(receipt.dependent_costs) > 0 ? String(receipt.dependent_costs) : '',
+        supplier_id: receipt.supplier_id ? String(receipt.supplier_id) : '',
+        incoming_invoice_id: receipt.incoming_invoice_id ? String(receipt.incoming_invoice_id) : '',
     });
     const [submitting, setSubmitting] = useState(false);
 
@@ -141,6 +146,8 @@ export default function EditGoodsReceipt({ receipt, articles, movements, invoice
             type: data.type,
             invoice_id: data.invoice_id || null,
             dependent_costs: data.dependent_costs || 0,
+            supplier_id: data.supplier_id || null,
+            incoming_invoice_id: data.incoming_invoice_id || null,
             items: formItems,
         }, {
             onError: (errs) => {
@@ -202,9 +209,10 @@ export default function EditGoodsReceipt({ receipt, articles, movements, invoice
                                 </div>
                             </div>
                             <ReceiptTypeFields
-                                data={{ type: data.type, invoice_id: data.invoice_id, dependent_costs: data.dependent_costs }}
+                                data={{ type: data.type, invoice_id: data.invoice_id, dependent_costs: data.dependent_costs, supplier_id: data.supplier_id, incoming_invoice_id: data.incoming_invoice_id }}
                                 setData={(field, value) => setData(field as any, value as any)}
                                 invoices={invoices}
+                                suppliers={suppliers}
                                 errors={errors as any}
                             />
                         </CardContent>

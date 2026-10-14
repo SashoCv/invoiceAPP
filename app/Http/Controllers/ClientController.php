@@ -43,6 +43,14 @@ class ClientController extends Controller implements HasMiddleware
             });
         }
 
+        // Табови: купувачи / добавувачи / физички лица
+        match ($request->get('type')) {
+            'customers' => $query->whereIn('partner_type', ['customer', 'both']),
+            'suppliers' => $query->whereIn('partner_type', ['supplier', 'both']),
+            'individuals' => $query->where('kind', 'individual'),
+            default => null,
+        };
+
         // Filter by city
         if ($request->filled('city')) {
             $query->where('city', $request->city);
@@ -73,7 +81,7 @@ class ClientController extends Controller implements HasMiddleware
             'clients' => $clients,
             'archivedCount' => $archivedCount,
             'cities' => $cities->values()->all(),
-            'filters' => $request->only(['search', 'city', 'per_page', 'sort', 'dir']),
+            'filters' => $request->only(['search', 'city', 'per_page', 'sort', 'dir', 'type']),
         ]);
     }
 
@@ -118,6 +126,10 @@ class ClientController extends Controller implements HasMiddleware
             'bank_account' => ['nullable', 'string', 'max:50'],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'additional_discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'partner_type' => ['nullable', 'in:customer,supplier,both'],
+            'kind' => ['nullable', 'in:company,individual'],
+            'embg' => ['nullable', 'digits:13'],
+            'is_foreign' => ['nullable', 'boolean'],
         ]);
 
         $request->user()->clients()->create($validated);
@@ -246,6 +258,10 @@ class ClientController extends Controller implements HasMiddleware
             'bank_account' => ['nullable', 'string', 'max:50'],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'additional_discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'partner_type' => ['nullable', 'in:customer,supplier,both'],
+            'kind' => ['nullable', 'in:company,individual'],
+            'embg' => ['nullable', 'digits:13'],
+            'is_foreign' => ['nullable', 'boolean'],
         ]);
 
         $client->update($validated);

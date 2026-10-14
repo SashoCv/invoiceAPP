@@ -60,6 +60,7 @@ class GoodsReceiptController extends Controller implements HasMiddleware
         return Inertia::render('Inventory/GoodsReceipts/Create', [
             'articles' => $articles,
             'invoices' => $this->returnableInvoices($request->user()),
+            'suppliers' => $this->suppliers($request->user()),
         ]);
     }
 
@@ -71,6 +72,8 @@ class GoodsReceiptController extends Controller implements HasMiddleware
             'type' => ['nullable', 'in:' . implode(',', GoodsReceipt::TYPES)],
             'invoice_id' => ['nullable', 'integer'],
             'dependent_costs' => ['nullable', 'numeric', 'min:0'],
+            'supplier_id' => ['nullable', 'integer'],
+            'incoming_invoice_id' => ['nullable', 'integer'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.article_id' => ['required', 'exists:articles,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
@@ -146,6 +149,7 @@ class GoodsReceiptController extends Controller implements HasMiddleware
             'articles' => $articles,
             'movements' => $movements,
             'invoices' => $this->returnableInvoices($request->user()),
+            'suppliers' => $this->suppliers($request->user()),
         ]);
     }
 
@@ -161,6 +165,8 @@ class GoodsReceiptController extends Controller implements HasMiddleware
             'type' => ['nullable', 'in:' . implode(',', GoodsReceipt::TYPES)],
             'invoice_id' => ['nullable', 'integer'],
             'dependent_costs' => ['nullable', 'numeric', 'min:0'],
+            'supplier_id' => ['nullable', 'integer'],
+            'incoming_invoice_id' => ['nullable', 'integer'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.article_id' => ['required', 'exists:articles,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
@@ -237,6 +243,23 @@ class GoodsReceiptController extends Controller implements HasMiddleware
         ]);
     }
 
+    /** Добавувачи и нивните влезни фактури, за поврзување со приемницата */
+    private function suppliers($user): array
+    {
+        $incoming = \App\Models\IncomingInvoice::where('user_id', $user->id)->orderByDesc('date')->limit(500)
+            ->get(['id', 'client_id', 'invoice_number', 'date', 'amount', 'supplier_name']);
+
+        return $user->clients()->whereIn('partner_type', ['supplier', 'both'])->orderBy('company')->orderBy('name')
+            ->get(['id', 'name', 'company'])
+            ->map(fn ($c) => [
+                'id' => $c->id,
+                'name' => $c->company ?: $c->name,
+                'invoices' => $incoming->where('client_id', $c->id)->values()->map(fn ($i) => [
+                    'id' => $i->id, 'number' => $i->invoice_number, 'date' => $i->date?->format('d.m.Y'), 'amount' => (float) $i->amount,
+                ]),
+            ])->all();
+    }
+
     /**
      * Receipt type fields: зависни трошоци only on a purchase, the invoice only on a customer return.
      */
@@ -247,10 +270,20 @@ class GoodsReceiptController extends Controller implements HasMiddleware
             ? $user->invoices()->whereKey($validated['invoice_id'])->value('id')
             : null;
 
+        // Добавувач и влезна фактура (only the user's own)
+        $supplierId = $type === 'purchase' && !empty($validated['supplier_id'])
+            ? $user->clients()->whereKey($validated['supplier_id'])->value('id')
+            : null;
+        $incomingId = $type === 'purchase' && !empty($validated['incoming_invoice_id'])
+            ? \App\Models\IncomingInvoice::where('user_id', $user->id)->whereKey($validated['incoming_invoice_id'])->value('id')
+            : null;
+
         return [
             'type' => $type,
             'invoice_id' => $invoiceId,
             'dependent_costs' => $type === 'purchase' ? (float) ($validated['dependent_costs'] ?? 0) : 0,
+            'supplier_id' => $supplierId,
+            'incoming_invoice_id' => $incomingId,
         ];
     }
 

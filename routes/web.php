@@ -237,8 +237,24 @@ Route::middleware('auth')->group(function () {
     // Пакет „Сметководство“
     Route::get('accounting/package', [\App\Http\Controllers\Accounting\PackageController::class, 'show'])->name('accounting.package');
     Route::middleware('accounting')->prefix('accounting')->name('accounting.')->group(function () {
+        // Плати и исплати: договори на дело, е-ПДД пресметки
+        Route::controller(\App\Http\Controllers\Accounting\PayrollController::class)->prefix('payroll')->name('payroll.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('contracts', 'storeContract')->name('contracts.store');
+            Route::put('contracts/{contract}', 'updateContract')->name('contracts.update');
+            Route::delete('contracts/{contract}', 'destroyContract')->name('contracts.destroy');
+            Route::get('contracts/{contract}/pdf', 'contractPdf')->name('contracts.pdf');
+            Route::post('calculations', 'storeCalculation')->name('calculations.store');
+            Route::get('calculations/{calculation}', 'showCalculation')->name('calculations.show');
+            Route::put('calculations/{calculation}', 'updateCalculation')->name('calculations.update');
+            Route::delete('calculations/{calculation}', 'destroyCalculation')->name('calculations.destroy');
+            Route::post('calculations/{calculation}/recap', 'uploadRecap')->name('calculations.recap.upload');
+            Route::get('calculations/{calculation}/recap', 'recap')->name('calculations.recap');
+            Route::get('calculations/{calculation}/csv', 'calculationCsv')->name('calculations.csv');
+        });
+
         Route::get('{section}', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])
-            ->whereIn('section', ['vat', 'payroll', 'assets', 'journal', 'ledger', 'trial-balance', 'year-end', 'annual', 'chart'])
+            ->whereIn('section', ['vat', 'assets', 'journal', 'ledger', 'trial-balance', 'year-end', 'annual', 'chart'])
             ->name('soon');
     });
     Route::get('payments', [\App\Http\Controllers\Accounting\PackageController::class, 'soon'])->defaults('section', 'payments')->name('payments.index');

@@ -12,6 +12,10 @@ class Client extends Model
     use SoftDeletes;
     protected $fillable = [
         'user_id',
+        'partner_type',
+        'kind',
+        'embg',
+        'is_foreign',
         'name',
         'company',
         'email',
@@ -29,6 +33,7 @@ class Client extends Model
     ];
 
     protected $casts = [
+        'is_foreign' => 'boolean',
         'discount' => 'decimal:2',
         'additional_discount' => 'decimal:2',
     ];

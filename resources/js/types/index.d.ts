@@ -114,6 +114,10 @@ export interface Template {
 }
 
 export interface Client {
+    partner_type?: 'customer' | 'supplier' | 'both';
+    kind?: 'company' | 'individual';
+    embg?: string | null;
+    is_foreign?: boolean;
     id: number;
     user_id: number;
     name: string;

@@ -13,6 +13,8 @@ class GoodsReceipt extends Model
         'receipt_number',
         'type',
         'invoice_id',
+        'supplier_id',
+        'incoming_invoice_id',
         'date',
         'notes',
         'total_cost',
@@ -49,5 +51,15 @@ class GoodsReceipt extends Model
         $nextSeq = $lastReceipt ? ((int) str_replace('PR-', '', $lastReceipt->receipt_number)) + 1 : 1;
 
         return 'PR-' . $nextSeq;
+    }
+
+    public function supplier(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Client::class, 'supplier_id');
+    }
+
+    public function incomingInvoice(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(IncomingInvoice::class);
     }
 }

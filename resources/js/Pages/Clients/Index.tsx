@@ -46,8 +46,11 @@ interface ClientsIndexProps {
         per_page?: number;
         sort?: string;
         dir?: 'asc' | 'desc';
+        type?: string;
     };
 }
+
+const PARTNER_TABS = ['', 'customers', 'suppliers', 'individuals'] as const;
 
 export default function ClientsIndex({ clients, archivedCount, cities, filters }: ClientsIndexProps) {
     const { isActive } = useSubscription();
@@ -61,6 +64,7 @@ export default function ClientsIndex({ clients, archivedCount, cities, filters }
         const params: Record<string, string | number> = { per_page: filters.per_page || 10 };
         if (search) params.search = search;
         if (city && city !== '__all__') params.city = city;
+        if (filters.type) params.type = filters.type;
         router.get('/clients', params, { preserveState: true });
     };
 
@@ -111,6 +115,23 @@ export default function ClientsIndex({ clients, archivedCount, cities, filters }
                             )}
                         </Button>
                     </div>
+                </div>
+
+                {/* Купувачи / Добавувачи / Физички лица */}
+                <div className="mb-4 flex border-b border-gray-200">
+                    {PARTNER_TABS.map((tab) => (
+                        <Link
+                            key={tab || 'all'}
+                            href="/clients"
+                            data={tab ? { type: tab } : {}}
+                            preserveState
+                            className={`border-b-2 px-4 py-2 text-sm font-medium ${
+                                (filters.type || '') === tab ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+                            }`}
+                        >
+                            {t(`partners.tab_${tab || 'all'}`)}
+                        </Link>
+                    ))}
                 </div>
 
                 {/* Filters */}

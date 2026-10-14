@@ -15,7 +15,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber, sanitizeIntegerInput } from '@/lib/utils';
 import { ArrowLeft, Plus, Trash2, Package } from 'lucide-react';
-import ReceiptTypeFields, { type ReceiptType } from '@/Components/Inventory/ReceiptTypeFields';
+import ReceiptTypeFields, { type ReceiptType, type SupplierOption } from '@/Components/Inventory/ReceiptTypeFields';
 
 interface ArticleOption {
     id: number;
@@ -35,9 +35,10 @@ interface ReceiptItem {
 interface Props {
     articles: ArticleOption[];
     invoices: { id: number; label: string }[];
+    suppliers?: SupplierOption[];
 }
 
-export default function CreateGoodsReceipt({ articles, invoices }: Props) {
+export default function CreateGoodsReceipt({ articles, invoices, suppliers = [] }: Props) {
     const { t } = useTranslation();
     const [items, setItems] = useState<ReceiptItem[]>([
         { article_id: '', quantity: '', cost_price: '', tax_rate: '18' },
@@ -49,6 +50,8 @@ export default function CreateGoodsReceipt({ articles, invoices }: Props) {
         type: 'purchase' as ReceiptType,
         invoice_id: '',
         dependent_costs: '',
+        supplier_id: '',
+        incoming_invoice_id: '',
     });
     const [submitting, setSubmitting] = useState(false);
 
@@ -116,6 +119,8 @@ export default function CreateGoodsReceipt({ articles, invoices }: Props) {
             type: data.type,
             invoice_id: data.invoice_id || null,
             dependent_costs: data.dependent_costs || 0,
+            supplier_id: data.supplier_id || null,
+            incoming_invoice_id: data.incoming_invoice_id || null,
             items: formItems,
         }, {
             onError: (errs) => {
@@ -178,9 +183,10 @@ export default function CreateGoodsReceipt({ articles, invoices }: Props) {
                                 </div>
                             </div>
                             <ReceiptTypeFields
-                                data={{ type: data.type, invoice_id: data.invoice_id, dependent_costs: data.dependent_costs }}
+                                data={{ type: data.type, invoice_id: data.invoice_id, dependent_costs: data.dependent_costs, supplier_id: data.supplier_id, incoming_invoice_id: data.incoming_invoice_id }}
                                 setData={(field, value) => setData(field as any, value as any)}
                                 invoices={invoices}
+                                suppliers={suppliers}
                                 errors={errors as any}
                             />
                         </CardContent>

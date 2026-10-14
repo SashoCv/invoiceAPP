@@ -7,7 +7,7 @@ return [
     'invoices' => 'Фактури',
     'proforma_invoices' => 'Профактури',
     'offers' => 'Понуди',
-    'clients' => 'Клиенти',
+    'clients' => 'Клиенти и добавувачи',
     'articles' => 'Артикли',
     'expenses' => 'Трошоци',
     'bank_accounts' => 'Банкарски сметки',

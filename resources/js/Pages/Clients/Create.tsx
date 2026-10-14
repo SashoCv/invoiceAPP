@@ -6,6 +6,7 @@ import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/Components/ui/card';
 import { useTranslation } from '@/hooks/use-translation';
+import PartnerTypeFields from '@/Components/PartnerTypeFields';
 import { ArrowLeft } from 'lucide-react';
 
 export default function ClientCreate() {
@@ -25,6 +26,10 @@ export default function ClientCreate() {
         bank_account: '',
         discount: 0,
         additional_discount: 0,
+        partner_type: new URLSearchParams(window.location.search).get('type') === 'supplier' ? 'supplier' : 'customer',
+        kind: new URLSearchParams(window.location.search).get('kind') === 'individual' ? 'individual' : 'company',
+        embg: '',
+        is_foreign: false,
     });
 
     const submit: FormEventHandler = (e) => {
@@ -56,6 +61,8 @@ export default function ClientCreate() {
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={submit} className="space-y-6">
+                            <PartnerTypeFields data={data} setData={(k, v) => setData(k, v as never)} errors={errors} />
+
                             {/* Company / Name */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>

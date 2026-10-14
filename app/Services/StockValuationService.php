@@ -115,9 +115,11 @@ class StockValuationService
             ->where('sm.user_id', $userId)
             ->where('sm.type', 'receipt')
             ->where('sm.reference_type', 'goods_receipt')
+            ->leftJoin('clients as sup', 'sup.id', '=', 'gr.supplier_id')
             ->orderBy('gr.date')->orderBy('sm.id')
             ->get(['sm.id', 'sm.article_id', 'sm.quantity', 'sm.cost_price', 'sm.tax_rate', 'sm.retail_price',
-                'gr.id as doc_id', 'gr.receipt_number', 'gr.date', 'gr.type as receipt_type', 'gr.invoice_id', 'gr.dependent_costs', 'gr.notes']);
+                'gr.id as doc_id', 'gr.receipt_number', 'gr.date', 'gr.type as receipt_type', 'gr.invoice_id', 'gr.dependent_costs', 'gr.notes',
+                DB::raw('COALESCE(NULLIF(sup.company, ""), sup.name) as supplier_name')]);
 
         // Зависни трошоци as a share of each receipt's purchase value
         $netByReceipt = [];
@@ -133,7 +135,7 @@ class StockValuationService
                 'opening' => 'opening',
                 default => 'receipt',
             };
-            $docs[$key] ??= ['type' => $docType, 'id' => $r->doc_id, 'number' => $r->receipt_number, 'date' => $date, 'partner' => $r->notes];
+            $docs[$key] ??= ['type' => $docType, 'id' => $r->doc_id, 'number' => $r->receipt_number, 'date' => $date, 'partner' => $r->supplier_name ?: $r->notes];
 
             $qty = abs((float) $r->quantity);
             $rate = (float) ($this->articleInfo[$userId][$r->article_id]->tax_rate ?? $r->tax_rate);

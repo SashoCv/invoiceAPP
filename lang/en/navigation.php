@@ -7,7 +7,7 @@ return [
     'invoices' => 'Invoices',
     'proforma_invoices' => 'Proforma Invoices',
     'offers' => 'Offers',
-    'clients' => 'Clients',
+    'clients' => 'Clients & suppliers',
     'articles' => 'Articles',
     'expenses' => 'Expenses',
     'bank_accounts' => 'Bank Accounts',

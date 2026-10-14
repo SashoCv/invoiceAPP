@@ -37,8 +37,16 @@ class ObligationsService
             }
         }
 
-        foreach (app()->tagged('obligations') as $provider) {
-            array_push($items, ...$provider->obligations($user, $today));
+        // е-ПДД: прифатени а неплатени пресметки, и пресметки без рекапитулација од УЈП
+        if ($user->hasAccounting()) {
+            foreach (\App\Models\PddCalculation::where('user_id', $user->id)->whereIn('status', ['draft', 'submitted', 'accepted'])->get() as $c) {
+                $due = $c->payment_date->toDateString();
+                $items[] = $c->status === 'accepted'
+                    ? $this->item("pdd_pay_{$c->id}", __('payroll.obligation_pay', ['number' => $c->number, 'amount' => number_format($c->ujp_gross ?? $c->gross, 0, ',', '.')]),
+                        $c->folio_number ? __('payroll.folio') . ': ' . $c->folio_number : null, $due, (int) $today->copy()->startOfDay()->diffInDays($c->payment_date, false), "/accounting/payroll/calculations/{$c->id}")
+                    : $this->item("pdd_recap_{$c->id}", __('payroll.obligation_recap', ['number' => $c->number]), null, $due,
+                        (int) $today->copy()->startOfDay()->diffInDays($c->payment_date, false), "/accounting/payroll/calculations/{$c->id}");
+            }
         }
 
         usort($items, fn ($a, $b) => [$a['due'] === null, $a['due']] <=> [$b['due'] === null, $b['due']]);

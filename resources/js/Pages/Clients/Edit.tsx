@@ -7,6 +7,7 @@ import { Label } from '@/Components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { useTranslation } from '@/hooks/use-translation';
+import PartnerTypeFields from '@/Components/PartnerTypeFields';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import type { Client, ClientContract } from '@/types';
 
@@ -54,6 +55,10 @@ export default function ClientEdit({ client, contracts }: ClientEditProps) {
         bank_account: client.bank_account || '',
         discount: client.discount ?? 0,
         additional_discount: client.additional_discount ?? 0,
+        partner_type: client.partner_type ?? 'customer',
+        kind: client.kind ?? 'company',
+        embg: client.embg ?? '',
+        is_foreign: !!client.is_foreign,
     });
 
     const submit: FormEventHandler = (e) => {
@@ -85,6 +90,8 @@ export default function ClientEdit({ client, contracts }: ClientEditProps) {
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={submit} className="space-y-6">
+                            <PartnerTypeFields data={data} setData={(k, v) => setData(k, v as never)} errors={errors} />
+
                             {/* Company / Name */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
