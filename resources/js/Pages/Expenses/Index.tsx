@@ -1,20 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { useSubscription } from '@/hooks/use-subscription';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
-import { Card, CardContent } from '@/Components/ui/card';
-import { Badge } from '@/Components/ui/badge';
 import { Label } from '@/Components/ui/label';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/Components/ui/table';
 import {
     Dialog,
     DialogContent,
@@ -30,11 +20,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/Components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/Components/ui/tabs';
 import DeleteConfirmDialog from '@/Components/DeleteConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
 import { useTranslation } from '@/hooks/use-translation';
-import { formatNumber, formatDate, sanitizeIntegerInput } from '@/lib/utils';
+import { cn, formatNumber, formatDate, sanitizeIntegerInput } from '@/lib/utils';
 import {
     Plus,
     Pencil,
@@ -44,13 +33,13 @@ import {
     ChevronRight,
     Repeat,
     Tag,
-    Power,
-    PowerOff,
     CalendarRange,
     Download,
     FileText,
     Check,
-    X,
+    Search,
+    AlertCircle,
+    Clock,
 } from 'lucide-react';
 import { Textarea } from '@/Components/ui/textarea';
 import type { Expense, ExpenseCategory, RecurringExpense, IncomingInvoice, SpendingAnalysisItem, Client } from '@/types';
@@ -200,6 +189,11 @@ export default function ExpensesIndex({
     });
     const [incomingErrors, setIncomingErrors] = useState<Record<string, string>>({});
     const [incomingLoading, setIncomingLoading] = useState(false);
+
+    // Филтри и пребарување на листите
+    const [search, setSearch] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [incomingFilter, setIncomingFilter] = useState<'all' | 'unpaid' | 'paid' | 'overdue'>('all');
 
     // Delete state
     const [deleteExpense, setDeleteExpense] = useState<Expense | null>(null);
@@ -500,670 +494,443 @@ export default function ExpensesIndex({
         });
     };
 
-    const getCategoryBadge = (category?: ExpenseCategory | null) => {
-        if (!category) return null;
-        return (
-            <Badge variant="outline" className="gap-1.5">
-                <span
-                    className="w-2 h-2 rounded-full inline-block"
-                    style={{ backgroundColor: category.color || '#6b7280' }}
-                />
-                {category.name}
-            </Badge>
-        );
-    };
+    const today = new Date().toISOString().slice(0, 10);
+    const docExt = (i: IncomingInvoice) => i as IncomingInvoice & { document_type?: string; vat_regime?: string; kind?: string };
+    const isOverdue = (i: IncomingInvoice) => i.status === 'unpaid' && !!i.due_date && i.due_date < today;
+    const money = (n: number, currency = 'MKD') => `${formatNumber(n, 2)} ${currency === 'MKD' ? 'ден.' : currency}`;
+
+    const activeRecurring = recurringExpenses.filter((r) => r.is_active);
+    const recurringMonthly = activeRecurring.reduce((s, r) => s + Number(r.amount), 0);
+    const unpaidCount = incomingInvoices.filter((i) => i.status === 'unpaid').length;
+    const overdueCount = incomingInvoices.filter(isOverdue).length;
+    const incomingTotal = Number(unpaidIncomingTotal) + Number(paidIncomingTotal);
+
+    // Трошоци во месецот по категорија (за страничниот преглед)
+    const monthByCategory = Object.values(expenses.reduce<Record<string, { name: string; color: string; total: number; count: number }>>((acc, e) => {
+        const key = e.category ? String(e.category.id) : 'none';
+        acc[key] ??= { name: e.category?.name ?? t('expenses.no_category'), color: e.category?.color || '#9ca3af', total: 0, count: 0 };
+        acc[key].total += Number(e.amount);
+        acc[key].count += 1;
+        return acc;
+    }, {})).sort((a, b) => b.total - a.total);
+
+    const q = search.trim().toLowerCase();
+    const filteredExpenses = expenses.filter((e) =>
+        (categoryFilter === 'all' || (categoryFilter === 'none' ? !e.category_id : String(e.category_id) === categoryFilter))
+        && (!q || `${e.name} ${e.description ?? ''}`.toLowerCase().includes(q)));
+    const filteredIncoming = incomingInvoices.filter((i) =>
+        (incomingFilter === 'all' || (incomingFilter === 'overdue' ? isOverdue(i) : i.status === incomingFilter))
+        && (!q || `${i.supplier_name} ${i.invoice_number ?? ''} ${i.client?.company ?? ''} ${i.client?.name ?? ''}`.toLowerCase().includes(q)));
+
+    const tabs = [
+        { key: 'monthly', label: t('expenses.tab_monthly'), icon: Receipt, count: expenses.length },
+        { key: 'incoming', label: t('expenses.tab_incoming'), icon: FileText, count: incomingInvoices.length, alert: overdueCount },
+        { key: 'recurring', label: t('expenses.tab_recurring'), icon: Repeat, count: activeRecurring.length },
+        { key: 'categories', label: t('expenses.tab_categories'), icon: Tag, count: categories.length },
+    ];
+
+    const primaryAction = {
+        monthly: { label: t('expenses.add_expense'), onClick: () => openExpenseDialog() },
+        incoming: { label: t('expenses.add_incoming'), onClick: () => openIncomingDialog() },
+        recurring: { label: t('expenses.add_recurring'), onClick: () => openRecurringDialog() },
+        categories: null,
+    }[activeTab as 'monthly' | 'incoming' | 'recurring' | 'categories'];
+
+    const IconBtn = ({ onClick, title, danger, children }: { onClick: () => void; title: string; danger?: boolean; children: React.ReactNode }) => (
+        <button type="button" onClick={onClick} disabled={!isActive} title={title}
+            className={cn('rounded-md p-1.5 text-gray-400 transition-colors disabled:opacity-40', danger ? 'hover:bg-red-50 hover:text-red-600' : 'hover:bg-gray-100 hover:text-gray-700')}>
+            {children}
+        </button>
+    );
+
+    const searchBox = (placeholder: string) => (
+        <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={placeholder} className="h-9 pl-9" />
+        </div>
+    );
+
+    const Chip = ({ active, onClick, children, tone }: { active: boolean; onClick: () => void; children: React.ReactNode; tone?: string }) => (
+        <button type="button" onClick={onClick}
+            className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                active ? (tone ?? 'border-blue-600 bg-blue-50 text-blue-700') : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300')}>
+            {children}
+        </button>
+    );
 
     return (
         <AppLayout>
             <Head title={t('expenses.title')} />
 
-            <div>
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div className="space-y-6">
+                {/* Заглавие */}
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900">{t('expenses.title')}</h1>
                         <p className="mt-1 text-sm text-gray-500">{t('expenses.subtitle')}</p>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {activeTab !== 'categories' && activeTab !== 'recurring' && (
+                            <div className="rounded-lg border border-gray-200 bg-white px-1 py-0.5">
+                                <MonthPicker month={month} onChange={handleMonthChange} />
+                            </div>
+                        )}
                         {activeTab !== 'categories' && activeTab !== 'recurring' && (
                             <Button variant="outline" size="sm" asChild>
-                                <a
-                                    href={
-                                        activeTab === 'incoming'
-                                            ? `/expenses/export/incoming/csv?month=${month}`
-                                            : `/expenses/export/csv?month=${month}`
-                                    }
-                                    className="flex items-center gap-2"
-                                >
-                                    <Download className="w-4 h-4" />
-                                    {t('general.export_csv')}
+                                <a href={activeTab === 'incoming' ? `/expenses/export/incoming/csv?month=${month}` : `/expenses/export/csv?month=${month}`}>
+                                    <Download className="mr-1.5 h-4 w-4" />CSV
                                 </a>
                             </Button>
                         )}
-                        {activeTab !== 'categories' && (
-                            <MonthPicker month={month} onChange={handleMonthChange} />
+                        {primaryAction && (
+                            <Button size="sm" onClick={primaryAction.onClick} disabled={!isActive}>
+                                <Plus className="mr-1.5 h-4 w-4" />{primaryAction.label}
+                            </Button>
                         )}
                     </div>
                 </div>
 
-                <Tabs value={activeTab} onValueChange={handleTabChange}>
-                    <TabsList>
-                        <TabsTrigger value="monthly">{t('expenses.tab_monthly')}</TabsTrigger>
-                        <TabsTrigger value="incoming">{t('expenses.tab_incoming')}</TabsTrigger>
-                        <TabsTrigger value="recurring">{t('expenses.tab_recurring')}</TabsTrigger>
-                        <TabsTrigger value="categories">{t('expenses.tab_categories')}</TabsTrigger>
-                    </TabsList>
+                {/* Збир за месецот */}
+                {activeTab !== 'categories' && (
+                    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                        {[
+                            { label: t('expenses.kpi_expenses'), value: money(monthlyTotal), sub: `${expenses.length} ${t('expenses.kpi_entries')}`, icon: Receipt, tone: 'bg-blue-50 text-blue-600' },
+                            { label: t('expenses.kpi_incoming'), value: money(incomingTotal), sub: `${incomingInvoices.length} ${t('expenses.kpi_invoices')}`, icon: FileText, tone: 'bg-indigo-50 text-indigo-600' },
+                            { label: t('expenses.unpaid_total'), value: money(unpaidIncomingTotal), sub: overdueCount > 0 ? t('expenses.kpi_overdue', { count: String(overdueCount) }) : `${unpaidCount} ${t('expenses.kpi_unpaid')}`, icon: AlertCircle, tone: Number(unpaidIncomingTotal) > 0 ? 'bg-red-50 text-red-600' : 'bg-gray-50 text-gray-400', alert: overdueCount > 0 },
+                            { label: t('expenses.kpi_recurring'), value: money(recurringMonthly), sub: `${activeRecurring.length} ${t('expenses.kpi_active')}`, icon: Repeat, tone: 'bg-amber-50 text-amber-600' },
+                        ].map((k) => (
+                            <div key={k.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                                <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
+                                    <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg', k.tone)}><k.icon className="h-4 w-4" /></span>
+                                    {k.label}
+                                </div>
+                                <p className="mt-2 text-xl font-semibold tabular-nums text-gray-900">{k.value}</p>
+                                <p className={cn('mt-0.5 text-xs', k.alert ? 'font-medium text-red-600' : 'text-gray-500')}>{k.sub}</p>
+                            </div>
+                        ))}
+                    </div>
+                )}
 
-                    {/* Tab 1: Monthly overview */}
-                    <TabsContent value="monthly">
-                        {/* Summary */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-                            <Card>
-                                <CardContent className="pt-6">
-                                    <div className="text-sm text-gray-500">{t('expenses.total_amount')}</div>
-                                    <div className="text-2xl font-bold text-gray-900">
-                                        {formatNumber(monthlyTotal, 2)} ден.
+                <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+                    {/* Табови */}
+                    <div className="flex gap-1 overflow-x-auto border-b border-gray-200 px-2">
+                        {tabs.map((tb) => (
+                            <button key={tb.key} type="button" onClick={() => { handleTabChange(tb.key); setSearch(''); }}
+                                className={cn('-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors',
+                                    activeTab === tb.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-800')}>
+                                <tb.icon className="h-4 w-4" />{tb.label}
+                                <span className={cn('rounded-full px-1.5 text-xs', tb.alert ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600')}>{tb.alert || tb.count}</span>
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Месечен преглед */}
+                    {activeTab === 'monthly' && (
+                        expenses.length === 0 ? (
+                            <EmptyState icon={Receipt} title={t('expenses.no_expenses')} description={t('expenses.no_expenses_description')}
+                                action={{ label: t('expenses.add_expense'), onClick: () => openExpenseDialog() }} />
+                        ) : (
+                            <div className="grid lg:grid-cols-[minmax(0,1fr)_18rem]">
+                                <div className="min-w-0 lg:border-r lg:border-gray-100">
+                                    <div className="flex flex-col gap-3 border-b border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <div className="flex flex-wrap gap-1.5">
+                                            <Chip active={categoryFilter === 'all'} onClick={() => setCategoryFilter('all')}>{t('expenses.filter_all')}</Chip>
+                                            {categories.filter((c) => expenses.some((e) => e.category_id === c.id)).map((c) => (
+                                                <Chip key={c.id} active={categoryFilter === String(c.id)} onClick={() => setCategoryFilter(String(c.id))}>
+                                                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.color || '#6b7280' }} />{c.name}
+                                                </Chip>
+                                            ))}
+                                        </div>
+                                        {searchBox(t('expenses.search_expenses'))}
                                     </div>
-                                </CardContent>
-                            </Card>
-                            <Card>
-                                <CardContent className="pt-6">
-                                    <div className="text-sm text-gray-500">{t('expenses.expense_count')}</div>
-                                    <div className="text-2xl font-bold text-gray-900">{expenses.length}</div>
-                                </CardContent>
-                            </Card>
-                        </div>
-
-                        <Card>
-                            <div className="flex items-center justify-between p-4 border-b">
-                                <h3 className="font-semibold text-gray-900">{t('expenses.tab_monthly')}</h3>
-                                <Button size="sm" onClick={() => openExpenseDialog()} disabled={!isActive} className="gap-1.5">
-                                    <Plus className="w-4 h-4" />
-                                    {t('expenses.add_expense')}
-                                </Button>
-                            </div>
-                            {expenses.length === 0 ? (
-                                <CardContent className="p-0">
-                                    <EmptyState
-                                        icon={Receipt}
-                                        title={t('expenses.no_expenses')}
-                                        description={t('expenses.no_expenses_description')}
-                                        action={{
-                                            label: t('expenses.add_expense'),
-                                            onClick: () => openExpenseDialog(),
-                                        }}
-                                    />
-                                </CardContent>
-                            ) : (
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('expenses.name')}</TableHead>
-                                            <TableHead>{t('expenses.category')}</TableHead>
-                                            <TableHead className="text-right">{t('expenses.amount')}</TableHead>
-                                            <TableHead>{t('expenses.date')}</TableHead>
-                                            <TableHead className="text-right">{t('expenses.actions')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {expenses.map((expense) => (
-                                            <TableRow key={expense.id}>
-                                                <TableCell>
-                                                    <div>
-                                                        <span className="font-medium text-gray-900">
-                                                            {expense.name}
-                                                        </span>
-                                                        {expense.description && (
-                                                            <p className="text-xs text-gray-500 mt-0.5">
-                                                                {expense.description}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>{getCategoryBadge(expense.category)}</TableCell>
-                                                <TableCell className="text-right font-medium">
-                                                    {formatNumber(expense.amount, 2)}
-                                                </TableCell>
-                                                <TableCell className="text-sm text-gray-600">
-                                                    {formatDate(expense.date)}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8"
-                                                            onClick={() => openExpenseDialog(expense)}
-                                                            disabled={!isActive}
-                                                        >
-                                                            <Pencil className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8 text-red-600 hover:text-red-700"
-                                                            onClick={() => setDeleteExpense(expense)}
-                                                            disabled={!isActive}
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </Button>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
+                                    <ul className="divide-y divide-gray-100">
+                                        {filteredExpenses.map((expense) => (
+                                            <li key={expense.id} className="group flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+                                                <span className="h-9 w-1 shrink-0 rounded-full" style={{ backgroundColor: expense.category?.color || '#e5e7eb' }} />
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-medium text-gray-900">{expense.name}</p>
+                                                    <p className="truncate text-xs text-gray-500">
+                                                        {formatDate(expense.date)}{expense.category ? ` · ${expense.category.name}` : ''}{expense.description ? ` · ${expense.description}` : ''}
+                                                    </p>
+                                                </div>
+                                                <p className="text-sm font-semibold tabular-nums text-gray-900">{money(Number(expense.amount))}</p>
+                                                <div className="flex gap-0.5 sm:opacity-0 sm:group-hover:opacity-100">
+                                                    <IconBtn onClick={() => openExpenseDialog(expense)} title={t('general.edit')}><Pencil className="h-4 w-4" /></IconBtn>
+                                                    <IconBtn onClick={() => setDeleteExpense(expense)} title={t('general.delete')} danger><Trash2 className="h-4 w-4" /></IconBtn>
+                                                </div>
+                                            </li>
                                         ))}
-                                    </TableBody>
-                                </Table>
-                            )}
-                        </Card>
-                    </TabsContent>
-
-                    {/* Tab 2: Recurring expenses */}
-                    <TabsContent value="recurring">
-                        <Card>
-                            <div className="flex items-center justify-between p-4 border-b">
-                                <h3 className="font-semibold text-gray-900">{t('expenses.tab_recurring')}</h3>
-                                <Button size="sm" onClick={() => openRecurringDialog()} disabled={!isActive} className="gap-1.5">
-                                    <Plus className="w-4 h-4" />
-                                    {t('expenses.add_recurring')}
-                                </Button>
+                                        {filteredExpenses.length === 0 && <li className="px-4 py-10 text-center text-sm text-gray-500">{t('expenses.no_match')}</li>}
+                                    </ul>
+                                </div>
+                                <aside className="border-t border-gray-100 p-4 lg:border-t-0">
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">{t('expenses.spending_by_category')}</p>
+                                    <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-gray-100">
+                                        {monthByCategory.map((c) => (
+                                            <span key={c.name} style={{ width: `${(c.total / Math.max(monthlyTotal, 1)) * 100}%`, backgroundColor: c.color }} />
+                                        ))}
+                                    </div>
+                                    <ul className="mt-4 space-y-2.5">
+                                        {monthByCategory.map((c) => (
+                                            <li key={c.name} className="flex items-center gap-2 text-sm">
+                                                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                                                <span className="min-w-0 flex-1 truncate text-gray-700">{c.name}</span>
+                                                <span className="text-xs text-gray-400">{Math.round((c.total / Math.max(monthlyTotal, 1)) * 100)}%</span>
+                                                <span className="font-medium tabular-nums text-gray-900">{formatNumber(c.total, 0)}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </aside>
                             </div>
-                            {recurringExpenses.length === 0 ? (
-                                <CardContent className="p-0">
-                                    <EmptyState
-                                        icon={Repeat}
-                                        title={t('expenses.no_recurring')}
-                                        description={t('expenses.no_recurring_description')}
-                                        action={{
-                                            label: t('expenses.add_recurring'),
-                                            onClick: () => openRecurringDialog(),
-                                        }}
-                                    />
-                                </CardContent>
-                            ) : (
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('expenses.name')}</TableHead>
-                                            <TableHead>{t('expenses.category')}</TableHead>
-                                            <TableHead className="text-right">{t('expenses.amount')}</TableHead>
-                                            <TableHead className="text-center">{t('expenses.day_of_month')}</TableHead>
-                                            <TableHead>{t('expenses.period')}</TableHead>
-                                            <TableHead className="text-center">{t('expenses.status')}</TableHead>
-                                            <TableHead className="text-right">{t('expenses.actions')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {recurringExpenses.map((recurring) => (
-                                            <TableRow key={recurring.id} className={!recurring.is_active ? 'opacity-50' : ''}>
-                                                <TableCell>
-                                                    <div>
-                                                        <span className="font-medium text-gray-900">
-                                                            {recurring.name}
+                        )
+                    )}
+
+                    {/* Влезни фактури */}
+                    {activeTab === 'incoming' && (
+                        incomingInvoices.length === 0 ? (
+                            <EmptyState icon={FileText} title={t('expenses.no_incoming')} description={t('expenses.no_incoming_description')}
+                                action={{ label: t('expenses.add_incoming'), onClick: () => openIncomingDialog() }} />
+                        ) : (
+                            <>
+                                <div className="flex flex-col gap-3 border-b border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="flex flex-wrap gap-1.5">
+                                        <Chip active={incomingFilter === 'all'} onClick={() => setIncomingFilter('all')}>{t('expenses.filter_all')} · {incomingInvoices.length}</Chip>
+                                        <Chip active={incomingFilter === 'unpaid'} onClick={() => setIncomingFilter('unpaid')}>{t('expenses.status_unpaid')} · {unpaidCount}</Chip>
+                                        {overdueCount > 0 && (
+                                            <Chip active={incomingFilter === 'overdue'} onClick={() => setIncomingFilter('overdue')} tone="border-red-600 bg-red-50 text-red-700">
+                                                <AlertCircle className="h-3 w-3" />{t('expenses.filter_overdue')} · {overdueCount}
+                                            </Chip>
+                                        )}
+                                        <Chip active={incomingFilter === 'paid'} onClick={() => setIncomingFilter('paid')}>{t('expenses.status_paid')} · {incomingInvoices.length - unpaidCount}</Chip>
+                                    </div>
+                                    {searchBox(t('expenses.search_incoming'))}
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[820px] text-sm">
+                                        <thead>
+                                            <tr className="border-b border-gray-200 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                                <th className="px-4 py-2.5">{t('expenses.supplier_name')}</th>
+                                                <th className="px-4 py-2.5">{t('expenses.invoice_number')}</th>
+                                                <th className="px-4 py-2.5">{t('expenses.date')}</th>
+                                                <th className="px-4 py-2.5">{t('expenses.due_date')}</th>
+                                                <th className="px-4 py-2.5 text-right">{t('expenses.amount')}</th>
+                                                <th className="px-4 py-2.5 text-center">{t('expenses.status')}</th>
+                                                <th className="px-4 py-2.5" />
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {filteredIncoming.map((incoming) => {
+                                                const ext = docExt(incoming);
+                                                const overdue = isOverdue(incoming);
+                                                const partner = incoming.client?.company || incoming.client?.name;
+                                                const supplier = incoming.supplier_name || partner || '—';
+                                                return (
+                                                    <tr key={incoming.id} className="group hover:bg-gray-50">
+                                                        <td className="px-4 py-2.5">
+                                                            <div className="flex items-center gap-3">
+                                                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-xs font-semibold text-gray-600">
+                                                                    {supplier.charAt(0).toUpperCase()}
+                                                                </span>
+                                                                <div className="min-w-0">
+                                                                    {incoming.client_id ? (
+                                                                        <Link href={`/clients/${incoming.client_id}?side=suppliers`} className="block truncate font-medium text-gray-900 hover:text-blue-700">{supplier}</Link>
+                                                                    ) : (
+                                                                        <span className="block truncate font-medium text-gray-900">{supplier}</span>
+                                                                    )}
+                                                                    <div className="flex flex-wrap items-center gap-1 text-xs text-gray-500">
+                                                                        {partner && partner !== supplier && <span className="truncate">{partner}</span>}
+                                                                        {ext.document_type && ext.document_type !== 'invoice' && (
+                                                                            <span className="rounded bg-purple-50 px-1.5 text-purple-700">{t(`documents.type_${ext.document_type}`)}</span>
+                                                                        )}
+                                                                        {ext.vat_regime === 'reverse_charge' && <span className="rounded bg-amber-50 px-1.5 text-amber-700">{t('expenses.reverse_charge_short')}</span>}
+                                                                        {ext.kind && ext.kind !== 'expense' && <span className="rounded bg-gray-100 px-1.5 text-gray-600">{t(`expenses.kind_${ext.kind}`)}</span>}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td className="whitespace-nowrap px-4 py-2.5 text-gray-600">{incoming.invoice_number || '—'}</td>
+                                                        <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-gray-600">{formatDate(incoming.date)}</td>
+                                                        <td className={cn('whitespace-nowrap px-4 py-2.5 tabular-nums', overdue ? 'font-medium text-red-600' : 'text-gray-600')}>
+                                                            {incoming.due_date ? formatDate(incoming.due_date) : '—'}
+                                                        </td>
+                                                        <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-gray-900">{money(Number(incoming.amount), incoming.currency)}</td>
+                                                        <td className="px-4 py-2.5 text-center">
+                                                            <button type="button" onClick={() => toggleIncomingStatus(incoming)} disabled={!isActive} title={t('expenses.toggle_paid')}
+                                                                className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors disabled:opacity-50',
+                                                                    incoming.status === 'paid' ? 'bg-green-50 text-green-700 hover:bg-green-100'
+                                                                        : overdue ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-amber-50 text-amber-700 hover:bg-amber-100')}>
+                                                                {incoming.status === 'paid' ? <Check className="h-3 w-3" /> : overdue ? <AlertCircle className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                                                                {incoming.status === 'paid' ? t('expenses.status_paid') : overdue ? t('expenses.filter_overdue') : t('expenses.status_unpaid')}
+                                                            </button>
+                                                        </td>
+                                                        <td className="px-4 py-2.5">
+                                                            <div className="flex justify-end gap-0.5 sm:opacity-0 sm:group-hover:opacity-100">
+                                                                <IconBtn onClick={() => openIncomingDialog(incoming)} title={t('general.edit')}><Pencil className="h-4 w-4" /></IconBtn>
+                                                                <IconBtn onClick={() => setDeleteIncoming(incoming)} title={t('general.delete')} danger><Trash2 className="h-4 w-4" /></IconBtn>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                            {filteredIncoming.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-gray-500">{t('expenses.no_match')}</td></tr>}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {spendingAnalysis.length > 0 && (
+                                    <details className="group border-t border-gray-100">
+                                        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                                            <ChevronRight className="h-4 w-4 text-gray-400 transition-transform group-open:rotate-90" />
+                                            {t('expenses.spending_analysis')}
+                                            <span className="rounded-full bg-gray-100 px-1.5 text-xs text-gray-600">{spendingAnalysis.length}</span>
+                                        </summary>
+                                        <ul className="divide-y divide-gray-100 px-4 pb-3">
+                                            {spendingAnalysis.slice(0, 15).map((item, index) => {
+                                                const max = Number(spendingAnalysis[0].total_amount) || 1;
+                                                return (
+                                                    <li key={index} className="flex items-center gap-3 py-2 text-sm">
+                                                        <span className="min-w-0 flex-1 truncate capitalize text-gray-700">{item.description}</span>
+                                                        <span className="hidden w-40 sm:block"><span className="block h-1.5 rounded-full bg-indigo-400" style={{ width: `${(Number(item.total_amount) / max) * 100}%` }} /></span>
+                                                        <span className="w-10 text-right text-xs text-gray-400">×{item.count}</span>
+                                                        <span className="w-28 text-right font-medium tabular-nums">{formatNumber(Number(item.total_amount), 0)} ден.</span>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </details>
+                                )}
+                            </>
+                        )
+                    )}
+
+                    {/* Рекурентни трошоци */}
+                    {activeTab === 'recurring' && (
+                        recurringExpenses.length === 0 ? (
+                            <EmptyState icon={Repeat} title={t('expenses.no_recurring')} description={t('expenses.no_recurring_description')}
+                                action={{ label: t('expenses.add_recurring'), onClick: () => openRecurringDialog() }} />
+                        ) : (
+                            <>
+                                <ul className="divide-y divide-gray-100">
+                                    {recurringExpenses.map((recurring) => (
+                                        <li key={recurring.id} className={cn('group flex items-center gap-4 px-4 py-3 hover:bg-gray-50', !recurring.is_active && 'opacity-60')}>
+                                            <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-white">
+                                                <span className="text-[10px] uppercase leading-none text-gray-400">{t('expenses.day')}</span>
+                                                <span className="text-base font-semibold leading-tight text-gray-900">{recurring.day_of_month}</span>
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-sm font-medium text-gray-900">{recurring.name}</p>
+                                                <p className="flex flex-wrap items-center gap-x-2 text-xs text-gray-500">
+                                                    {recurring.category && (
+                                                        <span className="inline-flex items-center gap-1">
+                                                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: recurring.category.color || '#6b7280' }} />{recurring.category.name}
                                                         </span>
-                                                        {recurring.description && (
-                                                            <p className="text-xs text-gray-500 mt-0.5">
-                                                                {recurring.description}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>{getCategoryBadge(recurring.category)}</TableCell>
-                                                <TableCell className="text-right font-medium">
-                                                    {formatNumber(recurring.amount, 2)}
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    {recurring.day_of_month}
-                                                </TableCell>
-                                                <TableCell>
-                                                    {recurring.start_date || recurring.end_date ? (
-                                                        <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                                                            <CalendarRange className="w-3.5 h-3.5" />
-                                                            <span>
-                                                                {recurring.start_date ? formatDate(recurring.start_date) : '...'}
-                                                                {' — '}
-                                                                {recurring.end_date ? formatDate(recurring.end_date) : '...'}
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-xs text-gray-400">{t('expenses.no_limit')}</span>
                                                     )}
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={() => toggleRecurring(recurring)}
-                                                        className={recurring.is_active ? 'text-green-600' : 'text-gray-400'}
-                                                    >
-                                                        {recurring.is_active ? (
-                                                            <><Power className="w-4 h-4 mr-1" /> {t('expenses.active')}</>
-                                                        ) : (
-                                                            <><PowerOff className="w-4 h-4 mr-1" /> {t('expenses.inactive')}</>
-                                                        )}
-                                                    </Button>
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8"
-                                                            onClick={() => openRecurringDialog(recurring)}
-                                                        >
-                                                            <Pencil className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8 text-red-600 hover:text-red-700"
-                                                            onClick={() => setDeleteRecurring(recurring)}
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </Button>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
+                                                    <span className="inline-flex items-center gap-1">
+                                                        <CalendarRange className="h-3 w-3" />
+                                                        {recurring.start_date || recurring.end_date
+                                                            ? `${recurring.start_date ? formatDate(recurring.start_date) : '…'} — ${recurring.end_date ? formatDate(recurring.end_date) : '…'}`
+                                                            : t('expenses.no_limit')}
+                                                    </span>
+                                                    {recurring.description && <span className="truncate">{recurring.description}</span>}
+                                                </p>
+                                            </div>
+                                            <p className="text-sm font-semibold tabular-nums text-gray-900">{money(Number(recurring.amount))}</p>
+                                            <button type="button" role="switch" aria-checked={recurring.is_active} onClick={() => toggleRecurring(recurring)}
+                                                title={recurring.is_active ? t('expenses.active') : t('expenses.inactive')}
+                                                className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', recurring.is_active ? 'bg-green-500' : 'bg-gray-300')}>
+                                                <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all', recurring.is_active ? 'left-[18px]' : 'left-0.5')} />
+                                            </button>
+                                            <div className="flex gap-0.5 sm:opacity-0 sm:group-hover:opacity-100">
+                                                <IconBtn onClick={() => openRecurringDialog(recurring)} title={t('general.edit')}><Pencil className="h-4 w-4" /></IconBtn>
+                                                <IconBtn onClick={() => setDeleteRecurring(recurring)} title={t('general.delete')} danger><Trash2 className="h-4 w-4" /></IconBtn>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/70 px-4 py-3 text-sm">
+                                    <span className="text-gray-500">{t('expenses.recurring_monthly_total')}</span>
+                                    <span className="font-semibold tabular-nums text-gray-900">{money(recurringMonthly)}</span>
+                                </div>
+                            </>
+                        )
+                    )}
+
+                    {/* Категории */}
+                    {activeTab === 'categories' && (
+                        <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem]">
+                            <div className="min-w-0 p-4 lg:border-r lg:border-gray-100">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                                    <div>
+                                        <p className="text-sm font-semibold text-gray-900">{t('expenses.spending_by_category')}</p>
+                                        <p className="mt-0.5 text-2xl font-semibold tabular-nums text-gray-900">{money(categoryPeriodTotal)}</p>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Input type="date" value={catFrom} max={catTo} onChange={(e) => handleCategoryPeriodChange(e.target.value, catTo)} className="h-9 w-[9.5rem]" />
+                                        <span className="text-gray-400">—</span>
+                                        <Input type="date" value={catTo} min={catFrom} onChange={(e) => handleCategoryPeriodChange(catFrom, e.target.value)} className="h-9 w-[9.5rem]" />
+                                    </div>
+                                </div>
+                                {categoryPeriodTotal === 0 ? (
+                                    <EmptyState icon={Receipt} title={t('expenses.no_spending')} description={t('expenses.no_spending_description')} />
+                                ) : (
+                                    <ul className="mt-5 space-y-4">
+                                        {[
+                                            ...categories.map((c) => ({ id: String(c.id), name: c.name, color: c.color || '#6b7280', ...(categorySpending[c.id] || { total: 0, count: 0 }) })),
+                                            ...(uncategorizedSpending.total > 0 ? [{ id: 'none', name: t('expenses.no_category'), color: '#9ca3af', ...uncategorizedSpending }] : []),
+                                        ].filter((r) => r.total > 0).sort((a, b) => b.total - a.total).map((r) => (
+                                            <li key={r.id}>
+                                                <div className="flex items-center gap-2 text-sm">
+                                                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: r.color }} />
+                                                    <span className="font-medium text-gray-900">{r.name}</span>
+                                                    <span className="text-xs text-gray-400">×{r.count}</span>
+                                                    <span className="ml-auto text-xs text-gray-400">{Math.round((r.total / categoryPeriodTotal) * 100)}%</span>
+                                                    <span className="w-28 text-right font-semibold tabular-nums">{formatNumber(r.total, 2)}</span>
+                                                </div>
+                                                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-100">
+                                                    <div className="h-full rounded-full" style={{ width: `${(r.total / categoryPeriodTotal) * 100}%`, backgroundColor: r.color }} />
+                                                </div>
+                                            </li>
                                         ))}
-                                    </TableBody>
-                                </Table>
-                            )}
-                        </Card>
-                    </TabsContent>
-
-                    {/* Tab 3: Categories */}
-                    <TabsContent value="categories">
-                        {/* Spending per category over a selectable period */}
-                        <Card className="mb-6">
-                            <div className="flex flex-col gap-4 p-4 border-b sm:flex-row sm:items-center sm:justify-between">
-                                <h3 className="font-semibold text-gray-900">{t('expenses.spending_by_category')}</h3>
-                                <div className="flex flex-wrap items-end gap-3">
-                                    <div>
-                                        <Label className="mb-1 block text-xs text-gray-500">{t('expenses.start_date')}</Label>
-                                        <Input
-                                            type="date"
-                                            value={catFrom}
-                                            max={catTo}
-                                            onChange={(e) => handleCategoryPeriodChange(e.target.value, catTo)}
-                                            className="h-9 w-[150px]"
-                                        />
-                                    </div>
-                                    <div>
-                                        <Label className="mb-1 block text-xs text-gray-500">{t('expenses.end_date')}</Label>
-                                        <Input
-                                            type="date"
-                                            value={catTo}
-                                            min={catFrom}
-                                            onChange={(e) => handleCategoryPeriodChange(catFrom, e.target.value)}
-                                            className="h-9 w-[150px]"
-                                        />
-                                    </div>
-                                </div>
+                                    </ul>
+                                )}
                             </div>
-                            <CardContent className="pt-6">
-                                <div className="mb-4 flex items-baseline justify-between">
-                                    <span className="text-sm text-gray-500">{t('expenses.period_total')}</span>
-                                    <span className="text-xl font-bold text-gray-900">
-                                        {formatNumber(categoryPeriodTotal, 2)} ден.
-                                    </span>
-                                </div>
-                                {(() => {
-                                    const ranked = categories
-                                        .map((c) => ({
-                                            category: c,
-                                            spend: categorySpending[c.id] || { total: 0, count: 0 },
-                                        }))
-                                        .sort((a, b) => b.spend.total - a.spend.total);
-                                    const maxTotal = Math.max(
-                                        categoryPeriodTotal,
-                                        ...ranked.map((r) => r.spend.total),
-                                        uncategorizedSpending.total,
-                                        1,
-                                    );
-
-                                    if (categoryPeriodTotal === 0) {
-                                        return (
-                                            <EmptyState
-                                                icon={Receipt}
-                                                title={t('expenses.no_spending')}
-                                                description={t('expenses.no_spending_description')}
-                                            />
-                                        );
-                                    }
-
-                                    return (
-                                        <div className="space-y-3">
-                                            {ranked.map(({ category, spend }) => (
-                                                <div key={category.id}>
-                                                    <div className="flex items-center justify-between text-sm">
-                                                        <div className="flex items-center gap-2">
-                                                            <span
-                                                                className="w-3 h-3 rounded-full"
-                                                                style={{ backgroundColor: category.color || '#6b7280' }}
-                                                            />
-                                                            <span className="font-medium text-gray-900">{category.name}</span>
-                                                            <span className="text-xs text-gray-400">
-                                                                ({spend.count})
-                                                            </span>
-                                                        </div>
-                                                        <span className="font-semibold text-gray-900">
-                                                            {formatNumber(spend.total, 2)} ден.
-                                                        </span>
-                                                    </div>
-                                                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-gray-100">
-                                                        <div
-                                                            className="h-full rounded-full"
-                                                            style={{
-                                                                width: `${(spend.total / maxTotal) * 100}%`,
-                                                                backgroundColor: category.color || '#6b7280',
-                                                            }}
-                                                        />
-                                                    </div>
-                                                </div>
-                                            ))}
-                                            {uncategorizedSpending.total > 0 && (
-                                                <div>
-                                                    <div className="flex items-center justify-between text-sm">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="w-3 h-3 rounded-full bg-gray-400" />
-                                                            <span className="font-medium text-gray-900">
-                                                                {t('expenses.no_category')}
-                                                            </span>
-                                                            <span className="text-xs text-gray-400">
-                                                                ({uncategorizedSpending.count})
-                                                            </span>
-                                                        </div>
-                                                        <span className="font-semibold text-gray-900">
-                                                            {formatNumber(uncategorizedSpending.total, 2)} ден.
-                                                        </span>
-                                                    </div>
-                                                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-gray-100">
-                                                        <div
-                                                            className="h-full rounded-full bg-gray-400"
-                                                            style={{
-                                                                width: `${(uncategorizedSpending.total / maxTotal) * 100}%`,
-                                                            }}
-                                                        />
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })()}
-                            </CardContent>
-                        </Card>
-
-                        <Card>
-                            <div className="p-4 border-b">
-                                <h3 className="font-semibold text-gray-900">{t('expenses.tab_categories')}</h3>
-                            </div>
-                            <CardContent className="pt-6">
-                                {/* Add/Edit category form */}
-                                <div className="flex items-end gap-3 mb-6">
-                                    <div className="flex-1">
-                                        <Label className="mb-2 block">{t('expenses.category_name')}</Label>
-                                        <Input
-                                            value={categoryForm.name}
-                                            onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
-                                            placeholder={t('expenses.category_name_placeholder')}
-                                        />
-                                    </div>
-                                    <div>
-                                        <Label className="mb-2 block">{t('expenses.color')}</Label>
-                                        <div className="flex gap-1">
-                                            {CATEGORY_COLORS.map((color) => (
-                                                <button
-                                                    key={color}
-                                                    type="button"
-                                                    onClick={() => setCategoryForm({ ...categoryForm, color })}
-                                                    className="w-7 h-7 rounded-full border-2 transition-transform hover:scale-110"
-                                                    style={{
-                                                        backgroundColor: color,
-                                                        borderColor: categoryForm.color === color ? '#1f2937' : 'transparent',
-                                                    }}
-                                                />
-                                            ))}
-                                        </div>
+                            <div className="border-t border-gray-100 p-4 lg:border-t-0">
+                                <p className="text-sm font-semibold text-gray-900">{editingCategory ? t('expenses.edit_category') : t('expenses.add_category')}</p>
+                                <div className="mt-3 space-y-3">
+                                    <Input value={categoryForm.name} onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })} placeholder={t('expenses.category_name_placeholder')} />
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {CATEGORY_COLORS.map((color) => (
+                                            <button key={color} type="button" onClick={() => setCategoryForm({ ...categoryForm, color })} aria-label={color}
+                                                className={cn('h-7 w-7 rounded-full ring-offset-2 transition-transform hover:scale-110', categoryForm.color === color && 'ring-2 ring-gray-800')}
+                                                style={{ backgroundColor: color }} />
+                                        ))}
                                     </div>
                                     <div className="flex gap-2">
-                                        <Button
-                                            onClick={submitCategory}
-                                            disabled={!categoryForm.name.trim() || categoryLoading}
-                                            size="sm"
-                                        >
-                                            {editingCategory ? t('general.save') : t('expenses.add_category')}
+                                        <Button size="sm" onClick={submitCategory} disabled={!categoryForm.name.trim() || categoryLoading} className="flex-1">
+                                            {editingCategory ? t('general.save') : <><Plus className="mr-1.5 h-4 w-4" />{t('expenses.add_category')}</>}
                                         </Button>
-                                        {editingCategory && (
-                                            <Button variant="outline" size="sm" onClick={cancelEditCategory}>
-                                                {t('general.cancel')}
-                                            </Button>
-                                        )}
+                                        {editingCategory && <Button variant="outline" size="sm" onClick={cancelEditCategory}>{t('general.cancel')}</Button>}
                                     </div>
                                 </div>
-
-                                {/* Category list */}
                                 {categories.length === 0 ? (
-                                    <EmptyState
-                                        icon={Tag}
-                                        title={t('expenses.no_categories')}
-                                        description={t('expenses.no_categories_description')}
-                                    />
+                                    <p className="mt-6 text-center text-sm text-gray-500">{t('expenses.no_categories')}</p>
                                 ) : (
-                                    <div className="space-y-2">
+                                    <ul className="mt-5 divide-y divide-gray-100 rounded-lg border border-gray-200">
                                         {categories.map((category) => (
-                                            <div
-                                                key={category.id}
-                                                className="flex items-center justify-between p-3 rounded-lg border"
-                                            >
-                                                <div className="flex items-center gap-3">
-                                                    <span
-                                                        className="w-4 h-4 rounded-full"
-                                                        style={{ backgroundColor: category.color || '#6b7280' }}
-                                                    />
-                                                    <span className="font-medium text-gray-900">{category.name}</span>
+                                            <li key={category.id} className={cn('group flex items-center gap-3 px-3 py-2', editingCategory?.id === category.id && 'bg-blue-50/60')}>
+                                                <span className="h-3 w-3 rounded-full" style={{ backgroundColor: category.color || '#6b7280' }} />
+                                                <span className="min-w-0 flex-1 truncate text-sm text-gray-800">{category.name}</span>
+                                                <div className="flex gap-0.5 sm:opacity-0 sm:group-hover:opacity-100">
+                                                    <IconBtn onClick={() => startEditCategory(category)} title={t('general.edit')}><Pencil className="h-4 w-4" /></IconBtn>
+                                                    <IconBtn onClick={() => setDeleteCategory(category)} title={t('general.delete')} danger><Trash2 className="h-4 w-4" /></IconBtn>
                                                 </div>
-                                                <div className="flex items-center gap-1">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-8 w-8"
-                                                        onClick={() => startEditCategory(category)}
-                                                    >
-                                                        <Pencil className="w-4 h-4" />
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-8 w-8 text-red-600 hover:text-red-700"
-                                                        onClick={() => setDeleteCategory(category)}
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </Button>
-                                                </div>
-                                            </div>
+                                            </li>
                                         ))}
-                                    </div>
+                                    </ul>
                                 )}
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
-
-                    {/* Tab 4: Incoming invoices */}
-                    <TabsContent value="incoming">
-                        {/* Summary */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                            <Card>
-                                <CardContent className="pt-6">
-                                    <div className="text-sm text-gray-500">{t('expenses.unpaid_total')}</div>
-                                    <div className="text-2xl font-bold text-red-600">
-                                        {formatNumber(unpaidIncomingTotal, 0)} ден.
-                                    </div>
-                                </CardContent>
-                            </Card>
-                            <Card>
-                                <CardContent className="pt-6">
-                                    <div className="text-sm text-gray-500">{t('expenses.paid_total')}</div>
-                                    <div className="text-2xl font-bold text-green-600">
-                                        {formatNumber(paidIncomingTotal, 0)} ден.
-                                    </div>
-                                </CardContent>
-                            </Card>
-                            <Card>
-                                <CardContent className="pt-6">
-                                    <div className="text-sm text-gray-500">{t('expenses.unpaid_count')}</div>
-                                    <div className="text-2xl font-bold text-gray-900">
-                                        {incomingInvoices.filter(i => i.status === 'unpaid').length}
-                                    </div>
-                                </CardContent>
-                            </Card>
-                            <Card>
-                                <CardContent className="pt-6">
-                                    <div className="text-sm text-gray-500">{t('expenses.paid_count')}</div>
-                                    <div className="text-2xl font-bold text-green-600">
-                                        {incomingInvoices.filter(i => i.status === 'paid').length}
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        </div>
-
-                        {spendingAnalysis.length > 0 && (
-                            <Card className="mb-6">
-                                <div className="p-4 border-b">
-                                    <h3 className="font-semibold text-gray-900">{t('expenses.spending_analysis')}</h3>
-                                </div>
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('expenses.item_description')}</TableHead>
-                                            <TableHead className="text-center">{t('expenses.occurrence_count')}</TableHead>
-                                            <TableHead className="text-right">{t('expenses.total_spent')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {spendingAnalysis.map((item, index) => (
-                                            <TableRow key={index}>
-                                                <TableCell className="font-medium capitalize">{item.description}</TableCell>
-                                                <TableCell className="text-center">{item.count}</TableCell>
-                                                <TableCell className="text-right font-medium">
-                                                    {formatNumber(item.total_amount, 0)} ден.
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </Card>
-                        )}
-
-                        <Card>
-                            <div className="flex items-center justify-between p-4 border-b">
-                                <h3 className="font-semibold text-gray-900">{t('expenses.tab_incoming')}</h3>
-                                <Button size="sm" onClick={() => openIncomingDialog()} disabled={!isActive} className="gap-1.5">
-                                    <Plus className="w-4 h-4" />
-                                    {t('expenses.add_incoming')}
-                                </Button>
                             </div>
-                            {incomingInvoices.length === 0 ? (
-                                <CardContent className="p-0">
-                                    <EmptyState
-                                        icon={FileText}
-                                        title={t('expenses.no_incoming')}
-                                        description={t('expenses.no_incoming_description')}
-                                        action={{
-                                            label: t('expenses.add_incoming'),
-                                            onClick: () => openIncomingDialog(),
-                                        }}
-                                    />
-                                </CardContent>
-                            ) : (
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('expenses.supplier_name')}</TableHead>
-                                            <TableHead>{t('expenses.invoice_number')}</TableHead>
-                                            <TableHead className="text-right">{t('expenses.amount')}</TableHead>
-                                            <TableHead>{t('expenses.date')}</TableHead>
-                                            <TableHead>{t('expenses.due_date')}</TableHead>
-                                            <TableHead className="text-center">{t('expenses.status')}</TableHead>
-                                            <TableHead className="text-right">{t('expenses.actions')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {incomingInvoices.map((incoming) => (
-                                            <TableRow key={incoming.id}>
-                                                <TableCell>
-                                                    <div>
-                                                        <span className="font-medium text-gray-900">
-                                                            {incoming.supplier_name}
-                                                        </span>
-                                                        {incoming.client && (
-                                                            <p className="text-xs text-gray-500 mt-0.5">
-                                                                {incoming.client.company || incoming.client.name}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="text-sm text-gray-600">
-                                                    {incoming.invoice_number || '—'}
-                                                </TableCell>
-                                                <TableCell className="text-right font-medium">
-                                                    {formatNumber(incoming.amount, incoming.currency === 'MKD' ? 0 : 2)} {incoming.currency === 'MKD' ? 'ден.' : incoming.currency}
-                                                </TableCell>
-                                                <TableCell className="text-sm text-gray-600">
-                                                    {formatDate(incoming.date)}
-                                                </TableCell>
-                                                <TableCell className="text-sm text-gray-600">
-                                                    {incoming.due_date ? formatDate(incoming.due_date) : '—'}
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={() => toggleIncomingStatus(incoming)}
-                                                        disabled={!isActive}
-                                                        className="gap-1"
-                                                    >
-                                                        {incoming.status === 'paid' ? (
-                                                            <Badge className="bg-green-100 text-green-700 hover:bg-green-200 gap-1">
-                                                                <Check className="w-3 h-3" />
-                                                                {t('expenses.status_paid')}
-                                                            </Badge>
-                                                        ) : (
-                                                            <Badge variant="destructive" className="gap-1">
-                                                                <X className="w-3 h-3" />
-                                                                {t('expenses.status_unpaid')}
-                                                            </Badge>
-                                                        )}
-                                                    </Button>
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8"
-                                                            onClick={() => openIncomingDialog(incoming)}
-                                                            disabled={!isActive}
-                                                        >
-                                                            <Pencil className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8 text-red-600 hover:text-red-700"
-                                                            onClick={() => setDeleteIncoming(incoming)}
-                                                            disabled={!isActive}
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </Button>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            )}
-                        </Card>
-                    </TabsContent>
-                </Tabs>
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* Expense Dialog */}

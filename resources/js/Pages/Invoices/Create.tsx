@@ -52,6 +52,11 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
 
     const defaultItem: InvoiceItem = { article_id: '', bundle_id: '', description: '', code: '', quantity: 1, unit_price: 0, tax_rate: 18, discount: 0, additional_discount: 0, item_source: 'article' };
 
+    // Нова фактура од картицата на клиентот: /invoices/create?client_id=…
+    const presetId = !invoice && typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('client_id') : null;
+    const preset = presetId ? clients.find((c) => c.id.toString() === presetId) : undefined;
+    const presetForeign = !!(preset as { is_foreign?: boolean } | undefined)?.is_foreign;
+
     const mapExistingItem = (item: any): InvoiceItem => {
         const source: ItemSource = item.bundle_id ? 'bundle' : 'article';
         return {
@@ -84,21 +89,37 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
         language: string;
         vat_exemption: string;
     }>({
-        client_id: invoice?.client_id?.toString() || '',
+        client_id: invoice?.client_id?.toString() || preset?.id.toString() || '',
         branch_id: (invoice as any)?.branch_id?.toString() || '',
-        currency: invoice?.currency || 'MKD',
+        currency: invoice?.currency || (presetForeign ? 'EUR' : 'MKD'),
         issue_date: new Date().toISOString().split('T')[0],
         due_date: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         invoice_prefix: '',
         invoice_sequence: nextSequence,
         notes: invoice?.notes || '',
-        items: invoice?.items?.map(mapExistingItem) || [defaultItem],
+        items: invoice?.items?.map(mapExistingItem) || [{ ...defaultItem, discount: preset?.discount ?? 0, additional_discount: preset?.additional_discount ?? 0 }],
         vat_regime: (invoice as { vat_regime?: string } | undefined)?.vat_regime || 'standard',
         cost_center_id: (invoice as { cost_center_id?: number | null } | undefined)?.cost_center_id?.toString() || '',
         advance_ids: [],
-        language: (invoice as { language?: string } | undefined)?.language || 'mk',
-        vat_exemption: (invoice as { vat_exemption?: string | null } | undefined)?.vat_exemption || '',
+        language: (invoice as { language?: string } | undefined)?.language || (presetForeign ? 'en' : 'mk'),
+        vat_exemption: (invoice as { vat_exemption?: string | null } | undefined)?.vat_exemption || (presetForeign ? 'export_goods' : ''),
     });
+
+    const selectClient = (v: string) => {
+        const client = clients.find(c => c.id.toString() === v);
+        const clientDiscount = client?.discount ?? 0;
+        const clientAdditionalDiscount = client?.additional_discount ?? 0;
+        setData(prev => ({
+            ...prev,
+            client_id: v,
+            branch_id: '',
+            items: prev.items.map(item => ({ ...item, discount: clientDiscount, additional_discount: clientAdditionalDiscount })),
+            // Странски купувач: англиски документ, извоз, девизи
+            ...((client as { is_foreign?: boolean } | undefined)?.is_foreign
+                ? { language: prev.language === 'mk' ? 'en' : prev.language, vat_exemption: prev.vat_exemption || 'export_goods', vat_regime: 'standard', currency: prev.currency === 'MKD' ? 'EUR' : prev.currency }
+                : { language: 'mk', vat_exemption: '' }),
+        }));
+    };
 
     const addItem = () => {
         const client = clients.find(c => c.id.toString() === data.client_id);
@@ -228,21 +249,7 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                     <Label htmlFor="client_id">{t('invoices.client')} *</Label>
-                                    <Select value={data.client_id} onValueChange={(v) => {
-                                        const client = clients.find(c => c.id.toString() === v);
-                                        const clientDiscount = client?.discount ?? 0;
-                                        const clientAdditionalDiscount = client?.additional_discount ?? 0;
-                                        setData(prev => ({
-                                            ...prev,
-                                            client_id: v,
-                                            branch_id: '',
-                                            items: prev.items.map(item => ({ ...item, discount: clientDiscount, additional_discount: clientAdditionalDiscount })),
-                                            // Странски купувач: англиски документ, извоз, девизи
-                                            ...((client as { is_foreign?: boolean } | undefined)?.is_foreign
-                                                ? { language: prev.language === 'mk' ? 'en' : prev.language, vat_exemption: prev.vat_exemption || 'export_goods', vat_regime: 'standard', currency: prev.currency === 'MKD' ? 'EUR' : prev.currency }
-                                                : { language: 'mk', vat_exemption: '' }),
-                                        }));
-                                    }}>
+                                    <Select value={data.client_id} onValueChange={selectClient}>
                                         <SelectTrigger className="mt-1" error={errors.client_id}>
                                             <SelectValue placeholder={t('invoices.select_client')} />
                                         </SelectTrigger>

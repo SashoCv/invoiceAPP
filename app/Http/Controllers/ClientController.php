@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\ClientBranch;
+use App\Services\Accounting\PartnerCardService;
+use App\Services\PdfService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ClientController extends Controller implements HasMiddleware
 {
@@ -137,36 +140,30 @@ class ClientController extends Controller implements HasMiddleware
         return redirect()->route('clients.index')->with('success', __('toast.client_created'));
     }
 
-    public function show(Client $client): Response
+    public function show(Request $request, Client $client, PartnerCardService $cards): Response
     {
         $this->authorize('view', $client);
 
-        // Invoices paginated, recent first
-        $invoices = $client->invoices()
-            ->select('id', 'client_id', 'invoice_number', 'issue_date', 'due_date', 'status', 'currency', 'total')
-            ->orderBy('issue_date', 'desc')
-            ->paginate(10);
+        $user = $request->user();
+        $filters = $this->cardFilters($request, $cards, $client);
 
-        // Statistics
-        $baseQuery = $client->invoices()->where('status', '!=', 'cancelled');
-        $stats = [
-            'total_invoiced' => (float) (clone $baseQuery)->sum('total'),
-            'total_paid' => (float) $client->invoices()->where('status', 'paid')->sum('total'),
-            'total_unpaid' => (float) $client->invoices()->whereIn('status', ['sent', 'unpaid', 'overdue'])->sum('total'),
-            'invoice_count' => (int) (clone $baseQuery)->count(),
-            'currency' => $client->invoices()
-                ->where('status', '!=', 'cancelled')
-                ->selectRaw('currency, COUNT(*) as cnt')
-                ->groupBy('currency')
-                ->orderByDesc('cnt')
-                ->value('currency') ?? 'MKD',
-        ];
+        // Статистика по валута: фактурирано, платено (од распределените уплати), должи, доспеано
+        $byCurrency = $client->invoices()->whereNotIn('status', ['cancelled', 'draft'])
+            ->selectRaw('currency, COUNT(*) as cnt, SUM(total) as invoiced, SUM(COALESCE(paid_amount, 0)) as paid,
+                SUM(CASE WHEN due_date < ? THEN total - COALESCE(paid_amount, 0) ELSE 0 END) as overdue', [now()->toDateString()])
+            ->groupBy('currency')->orderByDesc('cnt')->get()
+            ->map(fn ($r) => [
+                'currency' => $r->currency ?: 'MKD', 'count' => (int) $r->cnt, 'invoiced' => round((float) $r->invoiced, 2),
+                'paid' => round((float) $r->paid, 2), 'unpaid' => round((float) $r->invoiced - (float) $r->paid, 2),
+                'overdue' => round(max(0, (float) $r->overdue), 2),
+            ])->values();
+        $main = $byCurrency->first() ?? ['currency' => 'MKD', 'count' => 0, 'invoiced' => 0, 'paid' => 0, 'unpaid' => 0, 'overdue' => 0];
 
         // Article breakdown - group by description
         $articleBreakdown = DB::table('invoice_items')
             ->join('invoices', 'invoice_items.invoice_id', '=', 'invoices.id')
             ->where('invoices.client_id', $client->id)
-            ->where('invoices.status', '!=', 'cancelled')
+            ->whereNotIn('invoices.status', ['cancelled', 'draft'])
             ->whereNull('invoices.deleted_at')
             ->select(
                 'invoice_items.description as name',
@@ -179,10 +176,51 @@ class ClientController extends Controller implements HasMiddleware
 
         return Inertia::render('Clients/Show', [
             'client' => $client,
-            'invoices' => $invoices,
-            'stats' => $stats,
+            'stats' => [
+                'total_invoiced' => $main['invoiced'], 'total_paid' => $main['paid'], 'total_unpaid' => $main['unpaid'],
+                'total_overdue' => $main['overdue'], 'invoice_count' => (int) $byCurrency->sum('count'), 'currency' => $main['currency'],
+                'other_currencies' => $byCurrency->slice(1)->values(),
+            ],
             'articleBreakdown' => $articleBreakdown,
+            'card' => $cards->build($user, $client, $filters['side'], $filters['from'], $filters['to']),
+            'sides' => $cards->sides($user, $client),
+            'filters' => $filters,
         ]);
+    }
+
+    /** Аналитичка картица во PDF */
+    public function cardPdf(Request $request, Client $client, PartnerCardService $cards, PdfService $pdf): BinaryFileResponse
+    {
+        $this->authorize('view', $client);
+
+        $user = $request->user();
+        $filters = $this->cardFilters($request, $cards, $client);
+        $file = $pdf->generateViewPdf('pdf.partner-card', [
+            'agency' => $user->agency,
+            'partner' => $client,
+            'card' => $cards->build($user, $client, $filters['side'], $filters['from'], $filters['to']),
+            'printed' => now()->format('d.m.Y'),
+        ], 'partner_card');
+
+        return response()->file($file, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Kartica-' . $client->id . '-' . $filters['from'] . '_' . $filters['to'] . '.pdf"',
+        ]);
+    }
+
+    private function cardFilters(Request $request, PartnerCardService $cards, Client $client): array
+    {
+        $to = $request->date('to')?->toDateString() ?? now()->toDateString();
+        $from = $request->date('from')?->toDateString() ?? PartnerCardService::defaultFrom($to);
+        if ($from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+        $sides = $cards->sides($request->user(), $client);
+        $side = in_array($request->get('side'), ['customers', 'suppliers'], true)
+            ? $request->get('side')
+            : (!$sides['customers'] && $sides['suppliers'] ? 'suppliers' : 'customers');
+
+        return ['from' => $from, 'to' => $to, 'side' => $side];
     }
 
     public function edit(Client $client): Response
