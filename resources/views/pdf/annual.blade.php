@@ -53,7 +53,7 @@
         <tr class="t"><td>Вкупни приходи</td><td class="r">{{ $m($is['income']) }}</td><td class="r">{{ $m($isPrev['income']) }}</td></tr>
         <tr class="t"><td>Вкупни расходи</td><td class="r">{{ $m($is['expenses']) }}</td><td class="r">{{ $m($isPrev['expenses']) }}</td></tr>
         <tr class="t"><td>Добивка / загуба пред оданочување</td><td class="r">{{ $m($is['profit']) }}</td><td class="r">{{ $m($isPrev['profit']) }}</td></tr>
-        <tr><td>Данок на добивка ({{ $tax['regime'] === 'db_vp' ? 'ДБ-ВП' : 'ДБ' }})</td><td class="r">{{ $m($tax['regime'] === 'db_vp' ? $tax['db_vp']['tax'] : $tax['tax']) }}</td><td class="r"></td></tr>
+        <tr><td>{{ !empty($tax['sole_trader']) ? 'Данок на личен доход од вршење дејност (ДЛД-ДБ)' : 'Данок на добивка (' . ($tax['regime'] === 'db_vp' ? 'ДБ-ВП' : 'ДБ') . ')' }}</td><td class="r">{{ $m($tax['regime'] === 'db_vp' ? $tax['db_vp']['tax'] : $tax['tax']) }}</td><td class="r"></td></tr>
         <tr class="t"><td>Нето добивка / загуба</td><td class="r">{{ $m($is['profit'] - ($tax['regime'] === 'db_vp' ? $tax['db_vp']['tax'] : $tax['tax'])) }}</td><td class="r"></td></tr>
         </tbody>
     </table>

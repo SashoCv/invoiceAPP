@@ -76,4 +76,5 @@ return [
     'doc_invoice' => 'Фактура :number',
     'doc_incoming' => 'Влезна фактура :number',
     'manual_entry' => 'Рачен внес',
+    'category_travel' => 'Патен налог (доплата)',
 ];

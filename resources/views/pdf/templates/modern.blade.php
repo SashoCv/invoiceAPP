@@ -25,7 +25,7 @@
 {{-- Cards Section --}}
 <div class="cards-section">
     <div class="card">
-        <div class="card-label">Клиент</div>
+        <div class="card-label">{{ doc_label('Клиент') }}</div>
         <div class="card-value">{{ $client->company ?? $client->name }}</div>
         @if(!empty($branch))<div class="card-subvalue" style="font-weight: bold;">{{ $branch->name }}</div>@endif
         <div class="card-subvalue">
@@ -37,14 +37,14 @@
         </div>
     </div>
     <div class="card">
-        <div class="card-label">Датум</div>
+        <div class="card-label">{{ doc_label('Датум') }}</div>
         <div class="card-value">{{ $issueDate }}</div>
         @if($dueDate)
         <div class="card-subvalue">{{ $dueDateLabel }}: {{ $dueDate }}</div>
         @endif
     </div>
     <div class="card">
-        <div class="card-label">Износ</div>
+        <div class="card-label">{{ doc_label('Износ') }}</div>
         <div class="card-value card-amount">{{ number_format($total, $totalDecimals, ',', ' ') }}</div>
         <div class="card-subvalue">{{ $currencySymbol }}</div>
     </div>
@@ -56,14 +56,14 @@
 <table class="items-table">
     <thead>
         <tr>
-            <th style="width: 26%;">Опис</th>
-            <th class="right" style="width: 8%;">Кол.</th>
-            <th class="right" style="width: 11%;">Цена</th>
-            <th class="right" style="width: 8%;">Рабат</th>
-            @if($showAdditionalDiscount)<th class="right" style="width: 8%;">Доп. попуст</th>@endif
-            <th class="right" style="width: 13%;">Цена со попуст</th>
-            <th class="right" style="width: 8%;">ДДВ</th>
-            <th class="right" style="width: 14%;">Вкупно</th>
+            <th style="width: 26%;">{{ doc_label('Опис') }}</th>
+            <th class="right" style="width: 8%;">{{ doc_label('Кол.') }}</th>
+            <th class="right" style="width: 11%;">{{ doc_label('Цена') }}</th>
+            <th class="right" style="width: 8%;">{{ doc_label('Рабат') }}</th>
+            @if($showAdditionalDiscount)<th class="right" style="width: 8%;">{{ doc_label('Доп. попуст') }}</th>@endif
+            <th class="right" style="width: 13%;">{{ doc_label('Цена со попуст') }}</th>
+            <th class="right" style="width: 8%;">{{ doc_label('ДДВ') }}</th>
+            <th class="right" style="width: 14%;">{{ doc_label('Вкупно') }}</th>
         </tr>
     </thead>
     <tbody>
@@ -90,21 +90,21 @@
 <div class="totals-section">
     <div class="totals">
         <div class="totals-row">
-            <span class="label">Меѓузбир</span>
+            <span class="label">{{ doc_label('Меѓузбир') }}</span>
             <span class="value">{{ number_format($grossSubtotal, 2, ',', ' ') }} {{ $currencySymbol }}</span>
         </div>
         @if($discountTotal > 0)
         <div class="totals-row">
-            <span class="label">Рабат</span>
+            <span class="label">{{ doc_label('Рабат') }}</span>
             <span class="value">-{{ number_format($discountTotal, 2, ',', ' ') }} {{ $currencySymbol }}</span>
         </div>
         @endif
         <div class="totals-row">
-            <span class="label">ДДВ</span>
+            <span class="label">{{ doc_label('ДДВ') }}</span>
             <span class="value">{{ number_format($taxAmount, 2, ',', ' ') }} {{ $currencySymbol }}</span>
         </div>
         <div class="totals-row total">
-            <span class="label">Вкупно</span>
+            <span class="label">{{ doc_label('Вкупно') }}</span>
             <span class="value">{{ number_format($total, $totalDecimals, ',', ' ') }} {{ $currencySymbol }}</span>
         </div>
     </div>
@@ -116,17 +116,19 @@
 <div class="bottom-cards">
     @if($bankAccount && $type !== 'offer')
     <div class="bottom-card">
-        <div class="bottom-card-label">Банкарска сметка</div>
+        <div class="bottom-card-label">{{ doc_label('Банкарска сметка') }}</div>
         <div style="font-weight: bold; margin-bottom: 3px;">{{ $bankAccount->bank_name }}</div>
         <div style="font-size: 9pt; color: #6b7280;">
-            Сметка: {{ $bankAccount->account_number }}<br>
+            {{ doc_label('Сметка:') }} {{ $bankAccount->account_number }}<br>
             @if($bankAccount->iban)IBAN: {{ $bankAccount->iban }}@endif
         </div>
     </div>
     @endif
+    @include('pdf.partials.foreign')
+    @include('pdf.partials.efaktura')
     @if($notes)
     <div class="bottom-card" @if(!$bankAccount || $type === 'offer') style="width: 100%; border-radius: 8px;" @endif>
-        <div class="bottom-card-label">Забелешки</div>
+        <div class="bottom-card-label">{{ doc_label('Забелешки') }}</div>
         <div style="font-size: 9pt; color: #6b7280; white-space: pre-wrap;">{{ $notes }}</div>
     </div>
     @endif

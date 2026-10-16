@@ -13,7 +13,7 @@ interface Step { key: string; ok: boolean; count?: number; amount?: number; url:
 interface Tax {
     profit: number; adjustments: Record<string, { suggested: number; amount: number }>; non_deductible: number; base: number; tax: number;
     advances_paid: number; payable: number; monthly_advance_next_year: number; revenue: number;
-    db_vp: { eligible: boolean; mandatory: boolean; tax: number }; regime: 'db' | 'db_vp';
+    db_vp: { eligible: boolean; mandatory: boolean; tax: number }; regime: 'db' | 'db_vp' | 'dld'; sole_trader: boolean; owner_withdrawals: number;
 }
 interface Props {
     year: number;
@@ -79,7 +79,7 @@ export default function YearEndIndex({ year, checklist, fx, tax }: Props) {
 
                 <div className="space-y-6 lg:col-span-2">
                     <Card>
-                        <CardHeader><CardTitle className="text-base">{t('yearend.tax_title')}</CardTitle></CardHeader>
+                        <CardHeader><CardTitle className="text-base">{tax.sole_trader ? t('yearend.tax_title_dld') : t('yearend.tax_title')}</CardTitle></CardHeader>
                         <CardContent className="space-y-2 text-sm">
                             <div className="flex justify-between"><span>{t('yearend.profit')}</span><span className="font-medium">{formatNumber(tax.profit, 0)}</span></div>
                             <div className="pt-1 text-xs font-semibold uppercase text-gray-400">{t('yearend.non_deductible')}</div>
@@ -90,25 +90,31 @@ export default function YearEndIndex({ year, checklist, fx, tax }: Props) {
                                 </div>
                             ))}
                             <div className="flex justify-between border-t pt-2"><span>{t('yearend.tax_base')}</span><span>{formatNumber(tax.base, 0)}</span></div>
-                            <div className="flex justify-between"><span>{t('yearend.profit_tax')}</span><span>{formatNumber(tax.tax, 0)}</span></div>
+                            <div className="flex justify-between"><span>{tax.sole_trader ? t('yearend.profit_tax_dld') : t('yearend.profit_tax')}</span><span>{formatNumber(tax.tax, 0)}</span></div>
                             <div className="flex items-center justify-between gap-2">
                                 <span>{t('yearend.advances_paid')}</span>
                                 <Input type="number" min="0" className="h-7 w-28 text-right" value={advances} onChange={(e) => setAdvances(e.target.value)} />
                             </div>
-                            <div>
-                                <Label className="text-xs">{t('yearend.regime')}</Label>
-                                <div className="mt-1 flex gap-1">
-                                    {(['db', 'db_vp'] as const).map((r) => (
-                                        <Button key={r} size="sm" variant={regime === r ? 'default' : 'outline'} disabled={r === 'db_vp' && !tax.db_vp.eligible} onClick={() => setRegime(r)}>{t(`yearend.regime_${r}`)}</Button>
-                                    ))}
+                            {tax.sole_trader ? (
+                                <div className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                    {t('yearend.sole_trader_hint', { withdrawals: formatNumber(tax.owner_withdrawals, 0) })}
                                 </div>
-                                <p className="mt-1 text-[11px] text-gray-500">{t('yearend.db_vp_hint', { revenue: formatNumber(tax.revenue, 0), tax: formatNumber(tax.db_vp.tax, 0) })}</p>
-                            </div>
+                            ) : (
+                                <div>
+                                    <Label className="text-xs">{t('yearend.regime')}</Label>
+                                    <div className="mt-1 flex gap-1">
+                                        {(['db', 'db_vp'] as const).map((r) => (
+                                            <Button key={r} size="sm" variant={regime === r ? 'default' : 'outline'} disabled={r === 'db_vp' && !tax.db_vp.eligible} onClick={() => setRegime(r)}>{t(`yearend.regime_${r}`)}</Button>
+                                        ))}
+                                    </div>
+                                    <p className="mt-1 text-[11px] text-gray-500">{t('yearend.db_vp_hint', { revenue: formatNumber(tax.revenue, 0), tax: formatNumber(tax.db_vp.tax, 0) })}</p>
+                                </div>
+                            )}
                             <div className="flex justify-between border-t pt-2 font-semibold">
                                 <span>{finalTax - tax.advances_paid >= 0 ? t('yearend.tax_payable') : t('yearend.tax_overpaid')}</span>
                                 <span>{formatNumber(Math.abs(finalTax - tax.advances_paid), 0)}</span>
                             </div>
-                            {regime === 'db' && <p className="text-xs text-gray-500">{t('yearend.advance_next', { amount: formatNumber(tax.monthly_advance_next_year, 0) })}</p>}
+                            {regime !== 'db_vp' && <p className="text-xs text-gray-500">{t('yearend.advance_next', { amount: formatNumber(tax.monthly_advance_next_year, 0) })}</p>}
                             <Button size="sm" variant="outline" onClick={() => router.post('/accounting/year-end/tax', { year, adjustments: adj, advances_paid: advances || 0, regime }, { preserveScroll: true })}>{t('vat04.save')}</Button>
                         </CardContent>
                     </Card>

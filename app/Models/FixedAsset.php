@@ -13,7 +13,7 @@ class FixedAsset extends Model
 {
     use \App\Models\Concerns\Audited;
 
-    protected $fillable = ['user_id', 'incoming_invoice_id', 'inventory_number', 'name', 'group_code', 'rate', 'acquired_at', 'cost', 'opening_depreciation', 'disposed_at', 'location'];
+    protected $fillable = ['user_id', 'incoming_invoice_id', 'inventory_number', 'name', 'group_code', 'rate', 'acquired_at', 'cost', 'opening_depreciation', 'disposed_at', 'location', 'cost_center_id'];
 
     protected $casts = ['acquired_at' => 'date', 'disposed_at' => 'date', 'cost' => 'float', 'rate' => 'float', 'opening_depreciation' => 'float'];
 

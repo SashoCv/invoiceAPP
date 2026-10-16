@@ -85,7 +85,7 @@ class CashController extends Controller
             'client_id' => ['nullable', 'integer'],
             'person' => ['nullable', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:255'],
-            'category' => ['nullable', 'in:sales,bank_deposit,bank_withdrawal,expense,advance,salary,other'],
+            'category' => ['nullable', 'in:sales,bank_deposit,bank_withdrawal,expense,advance,travel,salary,owner,other'],
             'document_id' => ['nullable', 'integer'],
         ]);
         $locked = $user->agency?->locked_until;

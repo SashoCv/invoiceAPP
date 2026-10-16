@@ -11,7 +11,7 @@ class CashEntry extends Model
 {
     use \App\Models\Concerns\Audited;
 
-    protected $fillable = ['user_id', 'number', 'type', 'date', 'amount', 'client_id', 'person', 'description', 'category'];
+    protected $fillable = ['user_id', 'number', 'type', 'date', 'amount', 'client_id', 'person', 'description', 'category', 'daily_fiscal_report_id', 'travel_order_id'];
 
     protected $casts = ['date' => 'date', 'amount' => 'float'];
 

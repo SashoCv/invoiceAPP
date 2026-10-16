@@ -38,7 +38,7 @@ const STATUS_TONE: Record<string, string> = {
     unmatched: 'bg-gray-100 text-gray-600',
     ignored: 'bg-gray-50 text-gray-400 line-through',
 };
-const CATEGORIES = ['card_settlement', 'expense', 'bank_fee', 'tax', 'salary', 'payroll', 'transfer', 'loan', 'owner', 'other'];
+const CATEGORIES = ['card_settlement', 'expense', 'bank_fee', 'tax', 'salary', 'payroll', 'travel', 'transfer', 'loan', 'owner', 'other'];
 
 export default function BankStatementShow({ statement: s, transactions, partners }: Props) {
     const { t } = useTranslation();

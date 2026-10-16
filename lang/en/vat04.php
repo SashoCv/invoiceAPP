@@ -61,4 +61,6 @@ return [
     'f30' => 'Other taxes and deductions / corrections',
     'f31' => 'Tax due / refund',
     'f32' => 'Assignment of claim',
+    'warning_advances' => 'There are :count customer payments without an invoice (:amount MKD). If they are advances, issue an advance invoice — VAT is due when the advance is received.',
+    'warning_missing_rates' => 'No NBRM rate for :dates — foreign-currency documents are not converted to MKD. Refresh the exchange rates before filing.',
 ];

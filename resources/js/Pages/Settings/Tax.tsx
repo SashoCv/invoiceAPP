@@ -122,7 +122,19 @@ export default function Tax({ agency, threshold, nextReturn, checklistKeys, stoc
                             <CardTitle>{t('vat.company_data')}</CardTitle>
                         </CardHeader>
                         <CardContent className="grid gap-4 sm:grid-cols-3">
-                            {text('legal_form', 'vat.legal_form', { placeholder: 'ДООЕЛ' })}
+                            <div>
+                                <Label htmlFor="legal_form">{t('vat.legal_form')}</Label>
+                                <Select value={data.legal_form || '__none__'} onValueChange={(v) => setData('legal_form', v === '__none__' ? '' : v)}>
+                                    <SelectTrigger className="mt-1" id="legal_form"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="__none__">—</SelectItem>
+                                        {['ДООЕЛ', 'ДОО', 'АД', 'ТП', 'ЈТД', 'КД', 'Здружение', 'Друго'].concat(
+                                            data.legal_form && !['ДООЕЛ', 'ДОО', 'АД', 'ТП', 'ЈТД', 'КД', 'Здружение', 'Друго'].includes(data.legal_form) ? [data.legal_form] : [],
+                                        ).map((f) => <SelectItem key={f} value={f}>{f === 'ТП' ? t('vat.legal_form_tp') : f}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                                {data.legal_form === 'ТП' && <p className="mt-1 text-[11px] text-amber-700">{t('vat.legal_form_tp_hint')}</p>}
+                            </div>
                             {text('activity_code', 'vat.activity_code', { placeholder: '47.91' })}
                             {text('activity_description', 'vat.activity_description')}
                         </CardContent>

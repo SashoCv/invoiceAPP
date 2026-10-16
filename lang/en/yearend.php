@@ -101,4 +101,7 @@ return [
     'is_depreciation' => 'Depreciation',
     'is_other_expenses' => 'Other operating expenses',
     'is_financial_expenses' => 'Financial expenses',
+    'tax_title_dld' => 'Tax balance — DLD-DB (sole trader)',
+    'profit_tax_dld' => 'Personal income tax on business income (10%)',
+    'sole_trader_hint' => 'Sole trader: file DLD-DB by 15 March, no DB-VP. Private withdrawals during the year (:withdrawals MKD, account 254) are offset against the net profit on closing.',
 ];

@@ -14,7 +14,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 
 interface Asset {
     id: number; name: string; inventory_number: string | null; group_code: string; group_name: string; rate: number; acquired_at: string; cost: number;
-    opening_depreciation: number; disposed_at: string | null; location: string | null; incoming_invoice_id: number | null;
+    opening_depreciation: number; disposed_at: string | null; location: string | null; incoming_invoice_id: number | null; cost_center_id?: number | null;
     accumulated: number; depreciation_year: number; book_value: number;
 }
 interface Props {
@@ -23,13 +23,14 @@ interface Props {
     at: string;
     totals: { cost: number; accumulated: number; book_value: number; year: number };
     invoices: { id: number; invoice_number: string | null; supplier_name: string; amount: number; date: string }[];
+    costCenters?: { id: number; code: string; name: string }[];
 }
 
-export default function AssetsIndex({ assets, groups, at, totals, invoices }: Props) {
+export default function AssetsIndex({ assets, groups, at, totals, invoices, costCenters = [] }: Props) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState<Asset | null>(null);
     const [open, setOpen] = useState(false);
-    const blank = { name: '', inventory_number: '', group_code: '2.4', rate: '25', acquired_at: new Date().toISOString().slice(0, 10), cost: '', opening_depreciation: '', disposed_at: '', location: '', incoming_invoice_id: '' };
+    const blank = { name: '', inventory_number: '', group_code: '2.4', rate: '25', acquired_at: new Date().toISOString().slice(0, 10), cost: '', opening_depreciation: '', disposed_at: '', location: '', incoming_invoice_id: '', cost_center_id: '' };
     const form = useForm<Record<string, string>>(blank);
 
     const openForm = (a?: Asset) => {
@@ -38,7 +39,7 @@ export default function AssetsIndex({ assets, groups, at, totals, invoices }: Pr
         form.setData(a ? {
             name: a.name, inventory_number: a.inventory_number ?? '', group_code: a.group_code, rate: String(a.rate), acquired_at: a.acquired_at.slice(0, 10),
             cost: String(a.cost), opening_depreciation: String(a.opening_depreciation || ''), disposed_at: a.disposed_at?.slice(0, 10) ?? '',
-            location: a.location ?? '', incoming_invoice_id: a.incoming_invoice_id ? String(a.incoming_invoice_id) : '',
+            location: a.location ?? '', incoming_invoice_id: a.incoming_invoice_id ? String(a.incoming_invoice_id) : '', cost_center_id: a.cost_center_id ? String(a.cost_center_id) : '',
         } : blank);
         setOpen(true);
     };
@@ -137,6 +138,13 @@ export default function AssetsIndex({ assets, groups, at, totals, invoices }: Pr
                             {field('disposed_at', 'date')}
                             <div>{field('opening_depreciation', 'number')}<p className="mt-1 text-[11px] text-gray-400">{t('assets.opening_hint')}</p></div>
                             {field('location')}
+                            {costCenters.length > 0 && (<div>
+                                <Label>{t('cost_centers.single')}</Label>
+                                <select className="mt-1 h-10 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={String(form.data.cost_center_id ?? '')} onChange={(e) => form.setData('cost_center_id', e.target.value)}>
+                                    <option value="">—</option>
+                                    {costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}
+                                </select>
+                            </div>)}
                             {invoices.length > 0 && (
                                 <div>
                                     <Label>{t('assets.invoice')}</Label>

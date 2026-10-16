@@ -68,7 +68,7 @@ class YearEndController extends Controller
             'adjustments' => ['nullable', 'array'],
             'adjustments.*' => ['nullable', 'numeric', 'min:0'],
             'advances_paid' => ['nullable', 'numeric', 'min:0'],
-            'regime' => ['required', 'in:db,db_vp'],
+            'regime' => ['required', 'in:db,db_vp,dld'],
         ]);
         TaxBalance::updateOrCreate(['user_id' => $request->user()->id, 'year' => $v['year']], [
             'adjustments' => array_map('floatval', array_intersect_key($v['adjustments'] ?? [], YearEndService::ADJUSTMENTS)),

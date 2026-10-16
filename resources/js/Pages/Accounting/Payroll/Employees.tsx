@@ -14,21 +14,21 @@ import { Pencil, Plus } from 'lucide-react';
 
 export interface Employee {
     id: number; name: string; embg: string; position: string | null; start_date: string; end_date: string | null; hours_per_week: number;
-    salary_basis: 'net' | 'gross'; salary: number; bank_account: string | null; bank_name: string | null; personal_allowance: boolean;
+    salary_basis: 'net' | 'gross'; salary: number; bank_account: string | null; bank_name: string | null; personal_allowance: boolean; cost_center_id?: number | null;
 }
 export interface Run { id: number; period: string; payment_date: string; gross: number; contributions: number; pit: number; net: number; status: string; items_count: number }
 export interface Rates { year: number; pio: number; health: number; employment: number; additional: number; pit: number; personal_allowance: number }
 
 const TONE: Record<string, string> = { draft: 'bg-gray-100 text-gray-700', submitted: 'bg-amber-100 text-amber-800', paid: 'bg-green-100 text-green-700' };
 
-export default function Employees({ employees, runs, rates }: { employees: Employee[]; runs: Run[]; rates: Rates }) {
+export default function Employees({ employees, runs, rates, costCenters = [] }: { employees: Employee[]; runs: Run[]; rates: Rates; costCenters?: { id: number; code: string; name: string }[] }) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState<Employee | null>(null);
     const [open, setOpen] = useState(false);
     const now = new Date();
     const [period, setPeriod] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
     const [payDate, setPayDate] = useState(now.toISOString().slice(0, 10));
-    const blank = { name: '', embg: '', position: '', start_date: now.toISOString().slice(0, 10), end_date: '', hours_per_week: '40', salary_basis: 'net', salary: '', bank_account: '', bank_name: '', personal_allowance: true };
+    const blank = { name: '', embg: '', position: '', start_date: now.toISOString().slice(0, 10), end_date: '', hours_per_week: '40', salary_basis: 'net', salary: '', bank_account: '', bank_name: '', personal_allowance: true, cost_center_id: '' };
     const form = useForm<Record<string, string | boolean>>(blank);
 
     const openForm = (e?: Employee) => {
@@ -37,7 +37,7 @@ export default function Employees({ employees, runs, rates }: { employees: Emplo
         form.setData(e ? {
             name: e.name, embg: e.embg, position: e.position ?? '', start_date: e.start_date.slice(0, 10), end_date: e.end_date?.slice(0, 10) ?? '',
             hours_per_week: String(e.hours_per_week), salary_basis: e.salary_basis, salary: String(e.salary), bank_account: e.bank_account ?? '',
-            bank_name: e.bank_name ?? '', personal_allowance: e.personal_allowance,
+            bank_name: e.bank_name ?? '', personal_allowance: e.personal_allowance, cost_center_id: e.cost_center_id ? String(e.cost_center_id) : '',
         } : blank);
         setOpen(true);
     };
@@ -150,6 +150,13 @@ export default function Employees({ employees, runs, rates }: { employees: Emplo
                             </div>
                             {field('salary', 'payroll.salary', 'number')}
                             {field('bank_account', 'payroll.bank_account')}
+                            {costCenters.length > 0 && (<div>
+                                <Label>{t('cost_centers.single')}</Label>
+                                <select className="mt-1 h-10 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={String(form.data.cost_center_id ?? '')} onChange={(e) => form.setData('cost_center_id', e.target.value)}>
+                                    <option value="">—</option>
+                                    {costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}
+                                </select>
+                            </div>)}
                             <label className="mt-6 flex items-center gap-2 text-sm">
                                 <Checkbox checked={!!form.data.personal_allowance} onCheckedChange={(v) => form.setData('personal_allowance', !!v)} />
                                 {t('payroll.personal_allowance')}

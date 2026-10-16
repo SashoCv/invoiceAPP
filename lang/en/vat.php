@@ -69,4 +69,6 @@ return [
     'non_payer_invoice_note' => 'The issuer is not registered for VAT.',
     'non_payer_tax_blocked' => 'The company is not a VAT payer on :date — the invoice must not show VAT (Art. 32 VAT Law). Use a 0% rate or enter the registration date in Settings → VAT & taxes.',
     'non_payer_form_hint' => 'You are not a VAT payer on the invoice date — items carry no VAT.',
+    'legal_form_tp' => 'TP — sole trader',
+    'legal_form_tp_hint' => 'Annually: DLD-DB (10% personal income tax on business income); bank/cash category "Owner" is posted as a private withdrawal (254).',
 ];

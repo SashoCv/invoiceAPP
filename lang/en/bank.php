@@ -76,4 +76,5 @@ return [
     'doc_invoice' => 'Invoice :number',
     'doc_incoming' => 'Incoming invoice :number',
     'manual_entry' => 'Manual entry',
+    'category_travel' => 'Travel order (payout)',
 ];

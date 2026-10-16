@@ -114,6 +114,7 @@ class OfferController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'client_id' => ['required', 'exists:clients,id'],
             'currency' => ['required', 'in:MKD,EUR,USD'],
+            'language' => ['nullable', 'in:mk,en,mk_en'],
             'issue_date' => ['required', 'date'],
             'valid_until' => ['required', 'date', 'after_or_equal:issue_date'],
             'offer_prefix' => ['nullable', 'string', 'max:20'],
@@ -143,6 +144,7 @@ class OfferController extends Controller implements HasMiddleware
             'offer_year' => $offerYear,
             'client_id' => $validated['client_id'],
             'currency' => $validated['currency'],
+            'language' => $validated['language'] ?? 'mk',
             'issue_date' => $validated['issue_date'],
             'valid_until' => $validated['valid_until'],
             'title' => $validated['title'],
@@ -191,6 +193,7 @@ class OfferController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'client_id' => ['required', 'exists:clients,id'],
             'currency' => ['required', 'in:MKD,EUR,USD'],
+            'language' => ['nullable', 'in:mk,en,mk_en'],
             'issue_date' => ['required', 'date'],
             'valid_until' => ['required', 'date', 'after_or_equal:issue_date'],
             'offer_prefix' => ['nullable', 'string', 'max:20'],
@@ -221,6 +224,7 @@ class OfferController extends Controller implements HasMiddleware
             'offer_number' => Offer::formatOfferNumber($validated['offer_prefix'] ?? null, $offerYear, $validated['offer_sequence']),
             'client_id' => $validated['client_id'],
             'currency' => $validated['currency'],
+            'language' => $validated['language'] ?? 'mk',
             'issue_date' => $validated['issue_date'],
             'valid_until' => $validated['valid_until'],
             'offer_prefix' => $validated['offer_prefix'],
@@ -385,6 +389,8 @@ class OfferController extends Controller implements HasMiddleware
             'invoice_year' => $currentYear,
             'client_id' => $offer->client_id,
             'currency' => $offer->currency,
+            'language' => $offer->language ?? 'mk',
+            'vat_exemption' => $offer->client?->is_foreign ? 'export_goods' : null,
             'issue_date' => now(),
             'due_date' => now()->addDays(15),
             'tax_rate' => 0,
@@ -402,7 +408,7 @@ class OfferController extends Controller implements HasMiddleware
                     'code' => $item->code,
                     'quantity' => $item->quantity,
                     'unit_price' => $item->unit_price,
-                    'tax_rate' => $item->tax_rate,
+                    'tax_rate' => $offer->client?->is_foreign ? 0 : $item->tax_rate, // странски купувач: без ДДВ
                     'discount' => $item->discount,
                 ]);
             }

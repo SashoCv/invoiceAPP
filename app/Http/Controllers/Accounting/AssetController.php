@@ -37,6 +37,7 @@ class AssetController extends Controller
             'groups' => collect(config('fixed_assets.groups'))->map(fn ($g, $k) => ['code' => $k, 'name' => $g['name'], 'rate' => $g['rate']])->values(),
             'at' => $at,
             'totals' => ['cost' => round($assets->sum('cost'), 2), 'accumulated' => round($assets->sum('accumulated'), 2), 'book_value' => round($assets->sum('book_value'), 2), 'year' => round($assets->sum('depreciation_year'), 2)],
+            'costCenters' => \App\Models\CostCenter::where('user_id', $user->id)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'invoices' => IncomingInvoice::where('user_id', $user->id)->where('kind', 'asset')->orderByDesc('date')->get(['id', 'invoice_number', 'supplier_name', 'amount', 'date']),
         ]);
     }
@@ -77,6 +78,7 @@ class AssetController extends Controller
             'disposed_at' => ['nullable', 'date', 'after_or_equal:acquired_at'],
             'location' => ['nullable', 'string', 'max:255'],
             'incoming_invoice_id' => ['nullable', 'integer'],
+            'cost_center_id' => ['nullable', \Illuminate\Validation\Rule::exists('cost_centers', 'id')->where('user_id', $request->user()->id)],
         ]);
         // Group codes contain a dot (2.4), so read the array instead of config() dot notation
         $base = config('fixed_assets.groups')[$v['group_code']]['rate'];

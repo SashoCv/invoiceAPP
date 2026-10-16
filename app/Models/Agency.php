@@ -48,6 +48,9 @@ class Agency extends Model
         'account_mapping',
         'posted_at',
         'cash_max',
+        'card_commission_rate',
+        'travel_per_diem',
+        'travel_km_rate',
     ];
 
     protected $casts = [
@@ -67,6 +70,14 @@ class Agency extends Model
     public function bankAccounts(): HasMany
     {
         return $this->hasMany(BankAccount::class);
+    }
+
+    /** Трговец поединец (ТП): данок на личен доход од вршење дејност наместо данок на добивка */
+    public function isSoleTrader(): bool
+    {
+        $form = mb_strtoupper(preg_replace('/[\s.]/u', '', (string) $this->legal_form));
+
+        return in_array($form, ['ТП', 'TP', 'ТРГОВЕЦПОЕДИНЕЦ'], true);
     }
 
     public function getLogoUrlAttribute(): ?string

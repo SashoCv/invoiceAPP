@@ -3,7 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/hooks/use-translation';
-import { User, Building2, CreditCard, FileCode, Wallet, ShoppingBag, Percent, UserCheck } from 'lucide-react';
+import { User, Building2, CreditCard, FileCode, Wallet, ShoppingBag, Percent, UserCheck, FileCode2 } from 'lucide-react';
 
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const { t } = useTranslation();
@@ -13,6 +13,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
         { name: t('navigation.profile'), href: '/settings/profile', icon: User },
         { name: t('navigation.agency'), href: '/settings/agency', icon: Building2 },
         { name: t('vat.title'), href: '/settings/tax', icon: Percent },
+        { name: t('efaktura.nav_settings'), href: '/settings/efaktura', icon: FileCode2 },
         { name: t('navigation.bank_accounts'), href: '/settings/bank-accounts', icon: CreditCard },
         { name: t('navigation.templates'), href: '/settings/templates', icon: FileCode },
         { name: 'Shopify', href: '/settings/shopify', icon: ShoppingBag },

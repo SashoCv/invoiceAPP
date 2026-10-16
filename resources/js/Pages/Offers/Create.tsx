@@ -1,6 +1,7 @@
 import { FormEventHandler } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
+import DocumentLanguage from '@/Components/DocumentLanguage';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -32,6 +33,7 @@ export default function CreateOffer({ clients, currentYear, nextSequence, offer,
     const { data, setData, post, processing, errors } = useForm({
         client_id: offer?.client_id?.toString() || '',
         currency: offer?.currency || 'MKD',
+        language: ((offer as { language?: string } | undefined)?.language || 'mk'),
         issue_date: new Date().toISOString().split('T')[0],
         valid_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         offer_prefix: offer?.offer_prefix || '',
@@ -208,6 +210,8 @@ export default function CreateOffer({ clients, currentYear, nextSequence, offer,
                             </div>
                         </CardContent>
                     </Card>
+
+                    <DocumentLanguage clients={clients} clientId={data.client_id} value={data.language} onChange={(v) => setData('language', v)} />
 
                     {/* Notes */}
                     <Card className="mb-6">

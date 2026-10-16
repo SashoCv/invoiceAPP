@@ -20,6 +20,7 @@ class ProformaInvoice extends Model
         'proforma_sequence',
         'proforma_year',
         'currency',
+        'language',
         'issue_date',
         'valid_until',
         'status',

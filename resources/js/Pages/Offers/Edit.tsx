@@ -1,6 +1,7 @@
 import { FormEventHandler } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
+import DocumentLanguage from '@/Components/DocumentLanguage';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -29,6 +30,7 @@ export default function EditOffer({ offer, clients }: EditOfferProps) {
     const { data, setData, put, processing, errors } = useForm({
         client_id: offer.client_id.toString(),
         currency: offer.currency,
+        language: ((offer as { language?: string }).language || 'mk'),
         issue_date: offer.issue_date,
         valid_until: offer.valid_until,
         offer_prefix: offer.offer_prefix || '',
@@ -189,6 +191,8 @@ export default function EditOffer({ offer, clients }: EditOfferProps) {
                             </div>
                         </CardContent>
                     </Card>
+
+                    <DocumentLanguage clients={clients} clientId={data.client_id} value={data.language} onChange={(v) => setData('language', v)} />
 
                     {/* Notes */}
                     <Card className="mb-6">

@@ -60,6 +60,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/agency', [AgencyController::class, 'edit'])->name('agency');
         Route::put('/agency', [AgencyController::class, 'update'])->name('agency.update');
 
+        // е-Фактура (УЈП)
+        Route::get('/efaktura', [\App\Http\Controllers\Settings\EfakturaSettingsController::class, 'edit'])->name('efaktura');
+        Route::post('/efaktura', [\App\Http\Controllers\Settings\EfakturaSettingsController::class, 'update'])->middleware('subscribed')->name('efaktura.update');
+        Route::post('/efaktura/test', [\App\Http\Controllers\Settings\EfakturaSettingsController::class, 'test'])->name('efaktura.test');
+
         // Пристап за сметководител
         Route::get('/access', [\App\Http\Controllers\Settings\AccessController::class, 'index'])->name('access');
         Route::post('/access', [\App\Http\Controllers\Settings\AccessController::class, 'store'])->name('access.store');
@@ -204,10 +209,21 @@ Route::middleware('auth')->group(function () {
     Route::post('e-invoices', [\App\Http\Controllers\EInvoiceController::class, 'store'])->middleware('subscribed')->name('e-invoices.store');
     Route::put('e-invoices/{invoice}', [\App\Http\Controllers\EInvoiceController::class, 'update'])->middleware('subscribed')->name('e-invoices.update');
     Route::get('e-invoices/zip', [\App\Http\Controllers\EInvoiceController::class, 'zip'])->name('e-invoices.zip');
-    Route::get('invoices/{invoice}/ubl', [InvoiceController::class, 'ubl'])->name('invoices.ubl');
+    Route::post('e-invoices/send', [\App\Http\Controllers\EInvoiceController::class, 'send'])->middleware('subscribed')->name('e-invoices.send');
+    Route::post('e-invoices/refresh', [\App\Http\Controllers\EInvoiceController::class, 'refresh'])->name('e-invoices.refresh');
+    Route::post('e-invoices/incoming', [\App\Http\Controllers\EInvoiceController::class, 'importIncoming'])->middleware('subscribed')->name('e-invoices.incoming');
+    Route::post('e-invoices/incoming/{incoming}', [\App\Http\Controllers\EInvoiceController::class, 'decideIncoming'])->middleware('subscribed')->name('e-invoices.incoming.decide');
+    Route::get('invoices/{invoice}/efaktura.json', [\App\Http\Controllers\EInvoiceController::class, 'json'])->name('invoices.efaktura-json');
+    Route::get('invoices/{invoice}/efaktura.pdf', [\App\Http\Controllers\EInvoiceController::class, 'ujpPdf'])->name('invoices.efaktura-pdf');
     Route::post('invoices/{invoice}/efaktura', [InvoiceController::class, 'efaktura'])->name('invoices.efaktura');
     Route::patch('invoices/{invoice}/status', [InvoiceController::class, 'updateStatus'])->name('invoices.update-status');
     Route::post('invoices/{invoice}/send', [InvoiceController::class, 'send'])->name('invoices.send');
+    // Документи кон фактура: сторно, книжно одобрение / задолжение, авансна фактура
+    Route::post('invoices/{invoice}/storno', [InvoiceController::class, 'storno'])->name('invoices.storno');
+    Route::get('invoice-notes/create', [InvoiceController::class, 'createNote'])->name('invoice-notes.create');
+    Route::post('invoice-notes', [InvoiceController::class, 'storeNote'])->name('invoice-notes.store');
+    Route::get('advance-invoices/create', [InvoiceController::class, 'createAdvance'])->name('advance-invoices.create');
+    Route::post('advance-invoices', [InvoiceController::class, 'storeAdvance'])->name('advance-invoices.store');
     Route::resource('invoices', InvoiceController::class);
 
     // Proforma Invoices
@@ -302,6 +318,29 @@ Route::middleware('auth')->group(function () {
             Route::get('pdf', 'pdf')->name('pdf');
             Route::get('xls', 'xls')->name('xls');
         });
+
+        // Места на трошок
+        Route::get('cost-centers', [\App\Http\Controllers\Accounting\CostCenterController::class, 'index'])->name('cost-centers.index');
+        Route::post('cost-centers', [\App\Http\Controllers\Accounting\CostCenterController::class, 'store'])->name('cost-centers.store');
+        Route::put('cost-centers/{costCenter}', [\App\Http\Controllers\Accounting\CostCenterController::class, 'update'])->name('cost-centers.update');
+        Route::delete('cost-centers/{costCenter}', [\App\Http\Controllers\Accounting\CostCenterController::class, 'destroy'])->name('cost-centers.destroy');
+
+        // Патни налози
+        Route::controller(\App\Http\Controllers\Accounting\TravelOrderController::class)->prefix('travel')->name('travel.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('settings', 'settings')->name('settings');
+            Route::put('{order}', 'update')->name('update');
+            Route::delete('{order}', 'destroy')->name('destroy');
+            Route::post('{order}/settle', 'settle')->name('settle');
+            Route::post('{order}/cash', 'cash')->name('cash');
+            Route::get('{order}/pdf', 'pdf')->name('pdf');
+        });
+
+        // Картички: провизија и порамнување на 127
+        Route::get('cards', [\App\Http\Controllers\Accounting\CardController::class, 'index'])->name('cards.index');
+        Route::put('cards/settings', [\App\Http\Controllers\Accounting\CardController::class, 'settings'])->name('cards.settings');
+        Route::post('cards/adjust', [\App\Http\Controllers\Accounting\CardController::class, 'adjust'])->name('cards.adjust');
 
         // Основни средства
         Route::get('assets', [\App\Http\Controllers\Accounting\AssetController::class, 'index'])->name('assets.index');

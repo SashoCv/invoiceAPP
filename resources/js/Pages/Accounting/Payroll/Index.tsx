@@ -38,6 +38,7 @@ interface Props {
     employees: Employee[];
     runs: Run[];
     rates: Rates;
+    costCenters?: { id: number; code: string; name: string }[];
 }
 
 export const STATUS_TONE: Record<string, string> = {
@@ -69,7 +70,7 @@ function calc(type: IncomeType | undefined, amount: number, basis: 'net' | 'gros
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function PayrollIndex({ tab, contracts, calculations, people, incomeTypes, nextNumber, employees, runs, rates }: Props) {
+export default function PayrollIndex({ tab, contracts, calculations, people, incomeTypes, nextNumber, employees, runs, rates, costCenters = [] }: Props) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState<Contract | null>(null);
     const [open, setOpen] = useState(false);
@@ -279,7 +280,7 @@ export default function PayrollIndex({ tab, contracts, calculations, people, inc
                 </Card>
             )}
 
-            {tab === 'employees' && <Employees employees={employees} runs={runs} rates={rates} />}
+            {tab === 'employees' && <Employees employees={employees} runs={runs} rates={rates} costCenters={costCenters} />}
 
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="max-w-2xl">

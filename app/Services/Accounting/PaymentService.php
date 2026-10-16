@@ -62,17 +62,20 @@ class PaymentService
         $lastDate = PaymentAllocation::where('document_type', $document->getMorphClass())->where('document_id', $document->getKey())->max('date');
 
         if ($document instanceof Invoice) {
-            $full = $paid >= (float) $document->total - self::TOLERANCE;
+            // Книжно одобрение / сторно имаат негативен износ: „платено“ кога е целосно пребиено или вратено
+            $total = (float) $document->total;
+            $full = $total < 0 ? $paid <= $total + self::TOLERANCE : $paid >= $total - self::TOLERANCE;
             $status = $document->status;
             if ($status !== 'cancelled') {
                 // invoices.status has no „unpaid“: an invoice that is no longer fully paid is sent / overdue again
                 $notPaid = $document->due_date && $document->due_date->isPast() ? 'overdue' : 'sent';
-                $status = $full && $paid > 0 ? 'paid' : ($status === 'paid' ? $notPaid : $status);
+                $status = $full && abs($paid) > 0 ? 'paid' : ($status === 'paid' ? $notPaid : $status);
             }
             $document->forceFill(['paid_amount' => $paid, 'status' => $status, 'paid_date' => $status === 'paid' ? $lastDate : null])->saveQuietly();
         } elseif ($document instanceof IncomingInvoice) {
-            $full = $paid >= (float) $document->amount - self::TOLERANCE;
-            $document->forceFill(['paid_amount' => $paid, 'status' => $full && $paid > 0 ? 'paid' : 'unpaid', 'paid_date' => $full && $paid > 0 ? $lastDate : null])->saveQuietly();
+            $amount = (float) $document->amount;
+            $full = ($amount < 0 ? $paid <= $amount + self::TOLERANCE : $paid >= $amount - self::TOLERANCE) && abs($paid) > 0;
+            $document->forceFill(['paid_amount' => $paid, 'status' => $full ? 'paid' : 'unpaid', 'paid_date' => $full ? $lastDate : null])->saveQuietly();
         } elseif ($document instanceof PddCalculation) {
             $full = $paid >= (float) ($document->ujp_gross ?? $document->gross) - self::TOLERANCE;
             if ($full && $paid > 0) {

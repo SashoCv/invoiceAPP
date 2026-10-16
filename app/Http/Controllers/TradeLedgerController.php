@@ -49,6 +49,7 @@ class TradeLedgerController extends Controller implements HasMiddleware
         $ledger = $this->buildLedger($request->user(), $from, $to);
 
         return Inertia::render('Reports/TradeLedger/Index', [
+            'costCenters' => \App\Models\CostCenter::where('user_id', $request->user()->id)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'rows' => $ledger['displayRows'],
             'periodTotals' => $ledger['periodTotals'],
             'grandTotals' => $ledger['grandTotals'],
@@ -117,7 +118,8 @@ class TradeLedgerController extends Controller implements HasMiddleware
             }
 
             $article = $articles->get($e['article_id']);
-            $rate = $e['doc_type'] === 'shopify' ? StockValuationService::RETAIL_VAT : (float) ($article->tax_rate ?? 0);
+            $rate = !$valuation->isPayer($user->id, $e['date']) ? 0.0
+                : ($e['doc_type'] === 'shopify' ? StockValuationService::RETAIL_VAT : (float) ($article->tax_rate ?? 0));
             $meta = $docsMeta[$e['doc_key']] ?? [];
 
             $docs[$e['doc_key']] ??= [
@@ -193,14 +195,8 @@ class TradeLedgerController extends Controller implements HasMiddleware
 
     public function storeReport(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'date' => ['required', 'date'],
-            'report_number' => ['nullable', 'string', 'max:255'],
-            'amount' => ['required', 'numeric', 'min:0'],
-            'notes' => ['nullable', 'string'],
-        ]);
-
-        $request->user()->dailyFiscalReports()->create($validated);
+        $report = $request->user()->dailyFiscalReports()->create($this->validateReport($request));
+        $this->syncCash($report);
 
         return back()->with('success', __('toast.fiscal_report_saved'));
     }
@@ -209,14 +205,8 @@ class TradeLedgerController extends Controller implements HasMiddleware
     {
         abort_if($dailyFiscalReport->user_id !== $request->user()->id, 403);
 
-        $validated = $request->validate([
-            'date' => ['required', 'date'],
-            'report_number' => ['nullable', 'string', 'max:255'],
-            'amount' => ['required', 'numeric', 'min:0'],
-            'notes' => ['nullable', 'string'],
-        ]);
-
-        $dailyFiscalReport->update($validated);
+        $dailyFiscalReport->update($this->validateReport($request));
+        $this->syncCash($dailyFiscalReport);
 
         return back()->with('success', __('toast.fiscal_report_saved'));
     }
@@ -228,6 +218,74 @@ class TradeLedgerController extends Controller implements HasMiddleware
         $dailyFiscalReport->delete();
 
         return back()->with('success', __('toast.fiscal_report_deleted'));
+    }
+
+    /**
+     * Z-извештај: промет по стапки (18 / 10 / 5 / 0 %) и по начин на плаќање. Вкупниот износ е збирот
+     * по стапки; без поделба по стапки се внесува само вкупно (тогаш целиот износ е 18%).
+     */
+    private function validateReport(Request $request): array
+    {
+        $v = $request->validate([
+            'date' => ['required', 'date'],
+            'mode' => ['nullable', 'in:register,day'],
+            'report_number' => ['nullable', 'string', 'max:255'],
+            'fiscal_device' => ['nullable', 'string', 'max:50'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
+            'gross_18' => ['nullable', 'numeric', 'min:0'],
+            'gross_10' => ['nullable', 'numeric', 'min:0'],
+            'gross_5' => ['nullable', 'numeric', 'min:0'],
+            'gross_0' => ['nullable', 'numeric', 'min:0'],
+            'cash' => ['nullable', 'numeric', 'min:0'],
+            'card' => ['nullable', 'numeric', 'min:0'],
+            'other' => ['nullable', 'numeric', 'min:0'],
+            'receipts' => ['nullable', 'integer', 'min:0'],
+            'cost_center_id' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string'],
+        ]);
+        $locked = $request->user()->agency?->locked_until;
+        if ($locked && $v['date'] <= $locked->toDateString()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['date' => __('books.period_locked', ['date' => $locked->format('d.m.Y')])]);
+        }
+        foreach (['gross_18', 'gross_10', 'gross_5', 'gross_0', 'cash', 'card', 'other'] as $k) {
+            $v[$k] = round((float) ($v[$k] ?? 0), 2);
+        }
+        $split = $v['gross_18'] + $v['gross_10'] + $v['gross_5'] + $v['gross_0'];
+        $v['amount'] = $split > 0 ? round($split, 2) : round((float) ($v['amount'] ?? 0), 2);
+        if ($v['amount'] <= 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['amount' => __('fiscal.amount_required')]);
+        }
+        $v['mode'] = $v['mode'] ?? 'register';
+        // Плаќањата се внесени делумно: остатокот е готовина
+        if ($v['cash'] + $v['card'] + $v['other'] <= 0) {
+            $v['cash'] = $v['amount'];
+        }
+        if (round($v['cash'] + $v['card'] + $v['other'], 2) > $v['amount'] + 0.01) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['cash' => __('fiscal.payments_exceed')]);
+        }
+        $v['cost_center_id'] = !empty($v['cost_center_id']) && \App\Models\CostCenter::where('user_id', $request->user()->id)->whereKey($v['cost_center_id'])->exists()
+            ? (int) $v['cost_center_id'] : null;
+
+        return $v;
+    }
+
+    /** Готовината од Z-извештајот (каса) е уплатница во благајната — дневен пазар */
+    private function syncCash(DailyFiscalReport $report): void
+    {
+        $entry = $report->cashEntry;
+        $cash = $report->mode === 'register' ? (float) $report->cash : 0.0;
+        if ($cash < 0.01) {
+            $entry?->delete();
+            return;
+        }
+        $attrs = ['date' => $report->date, 'amount' => $cash, 'description' => 'Дневен пазар — Z-извештај ' . ($report->report_number ?: $report->date->format('d.m.Y')), 'category' => 'sales'];
+        if ($entry) {
+            $entry->update($attrs);
+            return;
+        }
+        $year = $report->date->year;
+        $count = \App\Models\CashEntry::where('user_id', $report->user_id)->where('type', 'in')->whereYear('date', $year)->count();
+        \App\Models\CashEntry::create($attrs + ['user_id' => $report->user_id, 'number' => 'У-' . ($count + 1) . "/{$year}", 'type' => 'in', 'daily_fiscal_report_id' => $report->id]);
     }
 
     // --- Ledger building ---
@@ -284,9 +342,11 @@ class TradeLedgerController extends Controller implements HasMiddleware
         $carryRetail = round(array_sum(array_column($carry, 'retail')), 2);
         if (abs($carryRetail) >= 0.01) {
             $taxRates = $user->articles()->withTrashed()->pluck('tax_rate', 'id');
+            // Не-обврзник: набавната вредност веќе го содржи ДДВ
+            $carryVat = $valuation->isPayer($user->id, $yearStart);
             $carryPurchase = 0;
             foreach ($carry as $articleId => $bal) {
-                $carryPurchase += $bal['value'] * (1 + (float) ($taxRates[$articleId] ?? 0) / 100);
+                $carryPurchase += $bal['value'] * (1 + ($carryVat ? (float) ($taxRates[$articleId] ?? 0) : 0) / 100);
             }
             $date = Carbon::parse($yearStart);
             $rows->push($this->row($date, 'carryover', '—', $date, $carryPurchase, $carryRetail, 0));
@@ -329,8 +389,10 @@ class TradeLedgerController extends Controller implements HasMiddleware
 
         // 2. Invoices → Фактура. Every invoice that took goods out of stock (all but
         // cancelled/deleted) — the same set as the stock and the accounting reports.
+        // Авансната фактура не е промет на стока: стоката излегува со конечната фактура
         $invoices = $user->invoices()
             ->where('status', '!=', 'cancelled')
+            ->where('document_type', '!=', 'advance')
             ->whereBetween('issue_date', [$yearStart, $toDate])
             ->get(['id', 'invoice_number', 'issue_date', 'total']);
         foreach ($invoices as $invoice) {
@@ -362,25 +424,30 @@ class TradeLedgerController extends Controller implements HasMiddleware
             }
         }
 
-        // 5. Дневен промет → Дн. фис. извештај (manual overrides auto invoices + Shopify)
-        $manualByDay = $user->dailyFiscalReports()
-            ->whereBetween('date', [$yearStart, $toDate])
-            ->get()
-            ->keyBy(fn ($r) => $r->date->toDateString());
+        // 5. Дневен промет → Дн. фис. извештај. Z-извештај „каса“ се додава на фактурите и е-трговијата;
+        // Z-извештај „цел ден“ (стар начин) го заменува автоматскиот промет на денот.
+        $reports = $user->dailyFiscalReports()->whereBetween('date', [$yearStart, $toDate])->get();
+        $manualByDay = $reports->where('mode', 'day')->keyBy(fn ($r) => $r->date->toDateString());
+        $registerByDay = $reports->where('mode', 'register')->groupBy(fn ($r) => $r->date->toDateString());
 
         $days = collect($invoiceByDay->keys())
             ->merge($shopifyByDay->keys())
             ->merge($manualByDay->keys())
+            ->merge($registerByDay->keys())
             ->unique();
 
         foreach ($days as $day) {
             $date = Carbon::parse($day);
+            foreach ($registerByDay->get($day, collect()) as $z) {
+                $rows->push($this->row($date, 'register', 'Z ' . ($z->report_number ?: '—'), $date, 0, 0, (float) $z->amount));
+            }
             if ($manualByDay->has($day)) {
                 $report = $manualByDay->get($day);
                 $rows->push($this->row($date, 'fiscal', $report->report_number ?: '—', $date, 0, 0, (float) $report->amount));
             } else {
-                $turnover = (float) ($invoiceByDay[$day] ?? 0) + (float) ($shopifyByDay[$day] ?? 0);
-                if ($turnover > 0) {
+                $turnover = (float) ($invoiceByDay[$day] ?? 0) + (float) ($shopifyByDay[$day] ?? 0)
+                    + (float) $registerByDay->get($day, collect())->sum('amount');
+                if (abs($turnover) >= 0.005) {
                     $rows->push($this->row($date, 'fiscal', '—', $date, 0, 0, $turnover));
                 }
             }
@@ -389,7 +456,7 @@ class TradeLedgerController extends Controller implements HasMiddleware
         // Sort: by booking date; inputs, then outputs, sales documents, нивелација, day total
         $typeOrder = [
             'carryover' => 0, 'opening' => 1, 'receipt' => 2, 'surplus' => 3, 'return' => 4,
-            'issue' => 5, 'shortage' => 6, 'writeoff' => 6, 'invoice' => 7, 'shopify' => 8, 'leveling' => 9, 'fiscal' => 10,
+            'issue' => 5, 'shortage' => 6, 'writeoff' => 6, 'invoice' => 7, 'shopify' => 8, 'register' => 8, 'leveling' => 9, 'fiscal' => 10,
         ];
         $sorted = $rows->sort(function ($a, $b) use ($typeOrder) {
             $cmp = $a['_sortDate'] <=> $b['_sortDate'];
@@ -417,6 +484,10 @@ class TradeLedgerController extends Controller implements HasMiddleware
      */
     private function purchaseTaxRate(array $event, $user): float
     {
+        // Не-обврзник: набавната цена веќе го содржи ДДВ од добавувачот
+        if (!app(StockValuationService::class)->isPayer($user->id, $event['date'])) {
+            return 0.0;
+        }
         if ($event['doc_type'] === 'receipt') {
             return (float) $event['tax_rate'];
         }

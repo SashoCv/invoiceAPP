@@ -28,18 +28,31 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import EFakturaCard, { type EFakturaInvoice } from '@/Components/EFakturaCard';
 import { formatDate, formatNumber } from '@/lib/utils';
-import { ArrowLeft, Pencil, Copy, FileText, Printer, Eye, Download, Send, Calculator } from 'lucide-react';
+import { ArrowLeft, Pencil, Copy, FileText, Printer, Eye, Download, Send, Calculator, Undo2, FileMinus, FilePlus, Lock } from 'lucide-react';
 import InvoicePreview from '@/Components/InvoicePreview';
 import type { Invoice, Agency, BankAccount } from '@/types';
 
+interface DocRef { id: number; invoice_number: string; document_type: string; issue_date: string; total?: number; currency?: string }
 interface ShowInvoiceProps {
     invoice: Invoice & {
+        document_type?: string;
+        vat_regime?: string;
+        reason_code?: string | null;
+        reason?: string | null;
+        related?: DocRef | null;
+        related_documents?: DocRef[];
+        advances?: { id: number; amount: number; base: number; tax: number; advance_invoice?: DocRef }[];
+        advance_usages?: { id: number; amount: number; invoice?: DocRef }[];
+        cost_center?: { id: number; code: string; name: string } | null;
         user?: {
             agency?: Agency;
             bank_accounts?: BankAccount[];
             invoice_template?: 'classic' | 'modern' | 'minimal';
         };
     };
+    locked: boolean;
+    payable: number;
+    stornoReasons: { code: string; label: string }[];
 }
 
 const statusVariants: Record<string, 'success' | 'info' | 'gray' | 'destructive' | 'warning'> = {
@@ -51,10 +64,18 @@ const statusVariants: Record<string, 'success' | 'info' | 'gray' | 'destructive'
     cancelled: 'destructive',
 };
 
-export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
+export default function ShowInvoice({ invoice, locked, payable, stornoReasons }: ShowInvoiceProps) {
     const { isActive } = useSubscription();
     const { t } = useTranslation();
     const [previewOpen, setPreviewOpen] = useState(false);
+    const [stornoOpen, setStornoOpen] = useState(false);
+    const [storno, setStorno] = useState({ date: new Date().toISOString().slice(0, 10), reason_code: 'S-1', reason: '' });
+    const docType = invoice.document_type ?? 'invoice';
+    const isInvoice = docType === 'invoice';
+    const stornoed = (invoice.related_documents ?? []).some((d) => d.document_type === 'storno');
+    const canStorno = docType !== 'storno' && !stornoed && invoice.status !== 'cancelled';
+    const docLabel = (type: string) => t(`documents.type_${type}`);
+    const submitStorno = () => router.post(`/invoices/${invoice.id}/storno`, storno, { onSuccess: () => setStornoOpen(false) });
     const [sendDialogOpen, setSendDialogOpen] = useState(false);
     const [sendForm, setSendForm] = useState({
         to: '',
@@ -119,12 +140,21 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                                 <FileText className="w-6 h-6 text-blue-600" />
                             </div>
                             <div>
-                                <h1 className="text-2xl font-bold text-gray-900">{invoice.invoice_number}</h1>
+                                <h1 className="text-2xl font-bold text-gray-900">
+                                    {!isInvoice && <span className="mr-2 text-base font-semibold text-indigo-700">{docLabel(docType)}</span>}
+                                    {invoice.invoice_number}
+                                </h1>
                                 <p className="text-sm text-gray-500">{invoice.client?.company || invoice.client?.name}</p>
+                                {invoice.related && (
+                                    <p className="text-xs text-gray-500">
+                                        {t('documents.related_to')} <Link href={`/invoices/${invoice.related.id}`} className="text-indigo-600 hover:underline">{docLabel(invoice.related.document_type)} {invoice.related.invoice_number}</Link> {t('documents.from')} {formatDate(invoice.related.issue_date)}
+                                    </p>
+                                )}
                             </div>
                         </div>
 
                         <div className="flex items-center gap-2">
+                            {stornoed && <Badge variant="destructive" className="text-sm px-3 py-1">{t('documents.stornoed')}</Badge>}
                             <Badge variant={statusVariants[invoice.status] || 'gray'} className="text-sm px-3 py-1">
                                 {t(`invoices.status_${invoice.status}`)}
                             </Badge>
@@ -133,8 +163,8 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-2 mb-6">
-                    <Button variant="outline" asChild={isActive} disabled={!isActive}>
+                <div className="flex flex-wrap items-center gap-2 mb-6">
+                    {isInvoice && !locked && <Button variant="outline" asChild={isActive} disabled={!isActive}>
                         {isActive ? (
                             <Link href={`/invoices/${invoice.id}/edit`} className="flex items-center gap-2">
                                 <Pencil className="w-4 h-4" />
@@ -146,8 +176,8 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                                 {t('invoices.edit_invoice')}
                             </span>
                         )}
-                    </Button>
-                    <Button variant="outline" asChild={isActive} disabled={!isActive}>
+                    </Button>}
+                    {isInvoice && <Button variant="outline" asChild={isActive} disabled={!isActive}>
                         {isActive ? (
                             <Link href={`/invoices/${invoice.id}/duplicate`} className="flex items-center gap-2">
                                 <Copy className="w-4 h-4" />
@@ -159,7 +189,7 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                                 {t('invoices.duplicate')}
                             </span>
                         )}
-                    </Button>
+                    </Button>}
                     <Button variant="outline" onClick={() => setPreviewOpen(true)} className="flex items-center gap-2">
                         <Eye className="w-4 h-4" />
                         {t('invoices.preview')}
@@ -182,6 +212,22 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                             {t('invoices.output_calculation')}
                         </a>
                     </Button>
+                    {canStorno && isActive && (
+                        <Button variant="outline" onClick={() => setStornoOpen(true)} className="flex items-center gap-2 text-red-700">
+                            <Undo2 className="w-4 h-4" />
+                            {t('documents.storno')}
+                        </Button>
+                    )}
+                    {(isInvoice || docType === 'debit_note') && !stornoed && isActive && (
+                        <>
+                            <Button variant="outline" asChild>
+                                <Link href={`/invoice-notes/create?type=credit_note&invoice=${invoice.id}`} className="flex items-center gap-2"><FileMinus className="w-4 h-4" />{t('documents.type_credit_note')}</Link>
+                            </Button>
+                            <Button variant="outline" asChild>
+                                <Link href={`/invoice-notes/create?type=debit_note&invoice=${invoice.id}`} className="flex items-center gap-2"><FilePlus className="w-4 h-4" />{t('documents.type_debit_note')}</Link>
+                            </Button>
+                        </>
+                    )}
                     {/* TODO: Enable when email sending is implemented
                     <Button onClick={openSendDialog} disabled={!isActive} className="flex items-center gap-2">
                         <Send className="w-4 h-4" />
@@ -204,6 +250,38 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                 </Dialog>
 
                 <EFakturaCard invoice={invoice as unknown as EFakturaInvoice} />
+
+                {locked && (
+                    <div className="mb-6 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{t(docType === 'storno' ? 'documents.locked_storno' : stornoed ? 'documents.locked_stornoed' : 'documents.locked_hint')}</span>
+                    </div>
+                )}
+                {invoice.reason_code && (
+                    <p className="mb-4 text-sm text-gray-600">{t('documents.reason')}: {t(`documents.reason_${invoice.reason_code}`)}{invoice.reason ? ` — ${invoice.reason}` : ''}</p>
+                )}
+                {invoice.vat_regime && invoice.vat_regime !== 'standard' && (
+                    <p className="mb-4 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-900">{t(`documents.regime_${invoice.vat_regime}_note`)}</p>
+                )}
+                {((invoice.related_documents ?? []).length > 0 || (invoice.advance_usages ?? []).length > 0) && (
+                    <Card className="mb-6">
+                        <CardHeader><CardTitle className="text-base">{t('documents.related_title')}</CardTitle></CardHeader>
+                        <CardContent className="space-y-1 text-sm">
+                            {(invoice.related_documents ?? []).map((d) => (
+                                <div key={d.id} className="flex justify-between">
+                                    <Link href={`/invoices/${d.id}`} className="text-indigo-600 hover:underline">{docLabel(d.document_type)} {d.invoice_number}</Link>
+                                    <span className="text-gray-600">{formatDate(d.issue_date)} · {formatNumber(d.total ?? 0, 2)} {d.currency}</span>
+                                </div>
+                            ))}
+                            {(invoice.advance_usages ?? []).map((u) => u.invoice && (
+                                <div key={`u${u.id}`} className="flex justify-between">
+                                    <span>{t('documents.advance_used_in')} <Link href={`/invoices/${u.invoice.id}`} className="text-indigo-600 hover:underline">{u.invoice.invoice_number}</Link></span>
+                                    <span className="text-gray-600">{formatNumber(u.amount, 2)} {invoice.currency}</span>
+                                </div>
+                            ))}
+                        </CardContent>
+                    </Card>
+                )}
 
                 {/* Invoice Details */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
@@ -321,6 +399,20 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                                         {formatNumber(invoice.total, invoice.currency === 'MKD' ? 0 : 2)} {invoice.currency}
                                     </TableCell>
                                 </TableRow>
+                                {(invoice.advances ?? []).map((a) => (
+                                    <TableRow key={`adv${a.id}`}>
+                                        <TableCell colSpan={hasAdditionalDiscount ? 6 : 5} className="text-right text-sm text-gray-600">
+                                            {t('documents.advance_deducted')} {a.advance_invoice && <Link href={`/invoices/${a.advance_invoice.id}`} className="text-indigo-600 hover:underline">{a.advance_invoice.invoice_number}</Link>} ({t('documents.vat')} {formatNumber(a.tax, 2)}):
+                                        </TableCell>
+                                        <TableCell className="text-right text-sm whitespace-nowrap">-{formatNumber(a.amount, 2)} {invoice.currency}</TableCell>
+                                    </TableRow>
+                                ))}
+                                {(invoice.advances ?? []).length > 0 && (
+                                    <TableRow>
+                                        <TableCell colSpan={hasAdditionalDiscount ? 6 : 5} className="text-right font-bold">{t('documents.payable')}:</TableCell>
+                                        <TableCell className="text-right font-bold whitespace-nowrap">{formatNumber(payable, invoice.currency === 'MKD' ? 0 : 2)} {invoice.currency}</TableCell>
+                                    </TableRow>
+                                )}
                             </TableFooter>
                         </Table>
                     </CardContent>
@@ -338,6 +430,35 @@ export default function ShowInvoice({ invoice }: ShowInvoiceProps) {
                     </Card>
                 )}
             </div>
+
+            <Dialog open={stornoOpen} onOpenChange={setStornoOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t('documents.storno_title', { number: invoice.invoice_number })}</DialogTitle>
+                        <DialogDescription>{t('documents.storno_hint')}</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                        <div>
+                            <Label>{t('invoices.issue_date')}</Label>
+                            <Input type="date" className="mt-1" value={storno.date} onChange={(e) => setStorno({ ...storno, date: e.target.value })} />
+                        </div>
+                        <div>
+                            <Label>{t('documents.reason')}</Label>
+                            <select className="mt-1 h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={storno.reason_code} onChange={(e) => setStorno({ ...storno, reason_code: e.target.value })}>
+                                {stornoReasons.map((r) => <option key={r.code} value={r.code}>{r.code} — {r.label}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <Label>{t('documents.reason_comment')}{storno.reason_code === 'S-5' ? ' *' : ''}</Label>
+                            <Textarea className="mt-1" rows={2} value={storno.reason} onChange={(e) => setStorno({ ...storno, reason: e.target.value })} />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setStornoOpen(false)}>{t('general.cancel')}</Button>
+                        <Button variant="destructive" onClick={submitStorno} disabled={storno.reason_code === 'S-5' && !storno.reason}>{t('documents.storno_confirm')}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* TODO: Send Email Dialog - Enable when email sending is implemented */}
         </AppLayout>

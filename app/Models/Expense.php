@@ -10,6 +10,7 @@ class Expense extends Model
     protected $fillable = [
         'user_id',
         'category_id',
+        'cost_center_id',
         'recurring_expense_id',
         'bank_transaction_id',
         'incoming_invoice_id',

@@ -21,8 +21,13 @@ use Illuminate\Support\Facades\DB;
  * Автоматско книжење: од документите во програмата се прават налози за книжење (двојно
  * книговодство) по сметковниот план од Правилникот (Сл. весник 174/2011).
  *
- *  Фактура           Д 120 купувач          / П 741 приход, П 230 ДДВ
+ *  Фактура           Д 120 купувач          / П 741 приход, П 230 ДДВ (одобрение / сторно: црвено сторно)
+ *  Авансна фактура   Д 120 купувач          / П 222 примени аванси, П 230 ДДВ; конечната ја затвора 222
  *  Е-трговија (ден)  Д 127 картички          / П 741 приход, П 740 достава, П 230 ДДВ
+ *  Z-извештај        Д 102 благајна, Д 127   / П 741 приход, П 230 ДДВ
+ *  Пренесена обврска Д 130 / П 230 истовремено (влезна од странство или по чл. 32-а)
+ *  Картички (прилив) Д 100 банка, Д 446 провизија / П 127 (бруто = нето + провизија)
+ *  Патен налог       Д 440 дневници и патни  / П 143 аконтација, П 241 обврска кон патникот
  *  Излез на стока    Д 701 набавна вредност  / П 660 стоки (по просечна набавна цена, како во извештаите)
  *  Приемница         Д 660 стоки             / П 220 добавувач
  *  Влезна фактура    Д 4xx трошок, Д 130 ДДВ / П 220 добавувач (поврзана со приемница: само ДДВ)
@@ -57,15 +62,18 @@ class PostingService
             'goods_issues' => 'updated_at', 'stock_movements' => 'created_at', 'incoming_invoices' => 'updated_at', 'expenses' => 'updated_at',
             'bank_transactions' => 'updated_at', 'payment_allocations' => 'updated_at', 'pdd_calculations' => 'updated_at',
             'cash_entries' => 'updated_at', 'vat_returns' => 'updated_at', 'payroll_runs' => 'updated_at', 'fixed_assets' => 'updated_at',
+            'daily_fiscal_reports' => 'updated_at', 'travel_orders' => 'updated_at', 'invoice_advances' => null, 'employees' => 'updated_at',
         ] as $table => $stamp) {
-            $q = $table === 'invoice_items'
-                ? DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')->where('invoices.user_id', $user->id)
-                : DB::table($table)->where('user_id', $user->id);
-            $row = $q->selectRaw('COUNT(*) as c' . ($stamp ? ", MAX({$stamp}) as m" : ', MAX(invoice_items.updated_at) as m'))->first();
+            $q = match ($table) {
+                'invoice_items', 'invoice_advances' => DB::table($table)->join('invoices', 'invoices.id', '=', "{$table}.invoice_id")->where('invoices.user_id', $user->id),
+                default => DB::table($table)->where('user_id', $user->id),
+            };
+            $row = $q->selectRaw('COUNT(*) as c' . ($stamp ? ", MAX({$stamp}) as m" : ", MAX({$table}.updated_at) as m"))->first();
             $parts[] = $table . ':' . $row->c . ':' . $row->m;
         }
         $agency = $user->agency;
-        $parts[] = json_encode([$agency?->books_from, $agency?->locked_until, $agency?->account_mapping, $agency?->vat_status, $agency?->vat_registered_from]);
+        $parts[] = json_encode([$agency?->books_from, $agency?->locked_until, $agency?->account_mapping, $agency?->vat_status, $agency?->vat_registered_from,
+            $agency?->card_commission_rate, $agency?->legal_form]);
 
         return md5(implode('|', $parts));
     }
@@ -105,6 +113,8 @@ class PostingService
             $this->bank($user),
             $this->cash($user),
             $this->manualPayments($user),
+            $this->fiscalReports($user),
+            $this->travelOrders($user),
         );
 
         DB::transaction(function () use ($user, $entries, $locked, $from) {
@@ -126,6 +136,7 @@ class PostingService
                 JournalLine::insert(array_map(fn ($l) => [
                     'journal_entry_id' => $entry->id, 'user_id' => $user->id, 'date' => $e['date'], 'account_code' => $l[0],
                     'debit' => round($l[1], 2), 'credit' => round($l[2], 2), 'partner_id' => $l[3] ?? null, 'description' => isset($l[4]) ? mb_substr($l[4], 0, 250) : null,
+                    'cost_center_id' => $l[5] ?? null,
                 ], $lines));
             }
 
@@ -153,17 +164,46 @@ class PostingService
     private function invoices(User $user): array
     {
         $out = [];
-        foreach ($user->invoices()->with('client:id,name,company,is_foreign')->where('status', '!=', 'cancelled')
-            ->get(['id', 'client_id', 'invoice_number', 'issue_date', 'currency', 'total', 'tax_amount']) as $inv) {
+        foreach ($user->invoices()->with(['client:id,name,company,is_foreign', 'advances.advanceInvoice:id,issue_date,invoice_number'])->where('status', '!=', 'cancelled')
+            ->get(['id', 'client_id', 'invoice_number', 'issue_date', 'currency', 'total', 'tax_amount', 'document_type', 'cost_center_id']) as $inv) {
             $date = $inv->issue_date->toDateString();
+            $payer = VatService::isPayerOn($this->agency, $date);
             $total = $this->mkd((float) $inv->total, $inv->currency, $date);
-            $tax = VatService::isPayerOn($this->agency, $date) ? $this->mkd((float) $inv->tax_amount, $inv->currency, $date) : 0;
+            $tax = $payer ? $this->mkd((float) $inv->tax_amount, $inv->currency, $date) : 0;
             $foreign = (bool) $inv->client?->is_foreign;
-            $out[] = $this->entry($date, 'invoice', "invoice:{$inv->id}", 'Фактура ' . $inv->invoice_number . ' — ' . ($inv->client?->company ?: $inv->client?->name), [
-                [$this->acc($foreign ? 'customers_foreign' : 'customers'), $total, 0, $inv->client_id],
-                [$this->acc($foreign ? 'sales_foreign' : 'sales_goods'), 0, $total - $tax],
-                [$this->acc('output_vat'), 0, $tax],
-            ]);
+            $customers = $this->acc($foreign ? 'customers_foreign' : 'customers');
+            $label = $inv->documentLabel() . ' ' . $inv->invoice_number . ' — ' . ($inv->client?->company ?: $inv->client?->name);
+            $cc = $inv->cost_center_id;
+
+            if ($inv->document_type === 'advance') {
+                // Примен аванс: обврска кон купувачот до конечната фактура, ДДВ веднаш
+                $out[] = $this->entry($date, 'invoice', "invoice:{$inv->id}", $label, [
+                    [$customers, $total, 0, $inv->client_id],
+                    [$this->acc($foreign ? 'advances_received_foreign' : 'advances_received'), 0, $total - $tax, $inv->client_id],
+                    [$this->acc('output_vat'), 0, $tax],
+                ]);
+                continue;
+            }
+
+            // Конечна фактура: одбиените аванси го затвораат 222 (по курсот на авансот), а ДДВ се намалува
+            // за веќе пресметаниот ДДВ на авансот
+            $advAmount = $advBaseAt = $advBaseNow = $advTaxAt = 0.0;
+            foreach ($inv->advances as $a) {
+                $advDate = $a->advanceInvoice?->issue_date?->toDateString() ?? $date;
+                $advAmount += $this->mkd($a->amount, $inv->currency, $date);
+                $advBaseNow += $this->mkd($a->base, $inv->currency, $date);
+                $advBaseAt += $this->mkd($a->base, $inv->currency, $advDate);
+                $advTaxAt += $payer ? $this->mkd($a->tax, $inv->currency, $advDate) : 0;
+            }
+            $lines = [
+                [$customers, $total - $advAmount, 0, $inv->client_id],
+                [$this->acc($foreign ? 'advances_received_foreign' : 'advances_received'), $advBaseAt, 0, $inv->client_id, 'Одбиен аванс'],
+                [$this->acc($foreign ? 'sales_foreign' : 'sales_goods'), 0, $total - $tax - $advBaseNow + $advBaseAt, null, null, $cc],
+                [$this->acc('output_vat'), 0, $tax - $advTaxAt],
+            ];
+            $diff = round(($total - $advAmount + $advBaseAt) - ($total - $tax - $advBaseNow + $advBaseAt + $tax - $advTaxAt), 2);
+            $this->fxLine($lines, $diff);
+            $out[] = $this->entry($date, 'invoice', "invoice:{$inv->id}", $label, $lines);
         }
 
         return $out;
@@ -297,24 +337,33 @@ class PostingService
         $out = [];
         foreach (IncomingInvoice::where('user_id', $user->id)->with(['items', 'client:id,is_foreign'])->get() as $inv) {
             $date = $inv->date->toDateString();
+            $payer = VatService::isPayerOn($this->agency, $date);
             $total = $this->mkd((float) $inv->amount, $inv->currency ?: 'MKD', $date);
-            $vat = VatService::isPayerOn($this->agency, $date) ? $this->mkd((float) $inv->items->sum('tax_amount'), $inv->currency ?: 'MKD', $date) : 0;
+            $vat = $payer ? $this->mkd((float) $inv->items->sum('tax_amount'), $inv->currency ?: 'MKD', $date) : 0;
             $supplier = $inv->client?->is_foreign ? 'suppliers_foreign' : 'suppliers';
-            $label = 'Влезна фактура ' . ($inv->invoice_number ?: '') . ' — ' . $inv->supplier_name;
+            $label = ($inv->document_type === 'credit_note' ? 'Книжно одобрение од добавувач ' : 'Влезна фактура ') . ($inv->invoice_number ?: '') . ' — ' . $inv->supplier_name;
+            $cc = $inv->cost_center_id;
+
+            // ДДВ го пресметува примателот (услуги од странство, чл. 32-а): обврска и претходен данок истовремено
+            $selfVat = [];
+            if ($payer && ($inv->client?->is_foreign || $inv->isReverseCharge())) {
+                $x = round($total * (float) ($inv->reverse_charge_rate ?: 18) / 100, 2);
+                $selfVat = [[$this->acc('input_vat'), $x, 0, null, 'ДДВ пресметан од примателот'], [$this->acc('output_vat'), 0, $x, null, 'ДДВ пресметан од примателот']];
+            }
 
             if ($inv->kind === 'goods' || $withReceipt->has($inv->id)) {
                 // The goods came in through the приемница (Д 660 / П 220); the invoice adds its ДДВ
-                $out[] = $this->entry($date, 'incoming_invoice', "incoming:{$inv->id}", $label . ' (ДДВ, стоката е во приемница)', [
+                $out[] = $this->entry($date, 'incoming_invoice', "incoming:{$inv->id}", $label . ' (ДДВ, стоката е во приемница)', array_merge([
                     [$this->acc('input_vat'), $vat, 0],
                     [$this->acc($supplier), 0, $vat, $inv->client_id],
-                ]);
+                ], $selfVat));
                 continue;
             }
-            $out[] = $this->entry($date, 'incoming_invoice', "incoming:{$inv->id}", $label, [
-                [$this->acc($inv->kind === 'asset' ? 'fixed_assets' : 'other_expense'), $total - $vat, 0],
+            $out[] = $this->entry($date, 'incoming_invoice', "incoming:{$inv->id}", $label, array_merge([
+                [$this->acc($inv->kind === 'asset' ? 'fixed_assets' : 'other_expense'), $total - $vat, 0, null, null, $inv->kind === 'asset' ? null : $cc],
                 [$this->acc('input_vat'), $vat, 0],
                 [$this->acc($supplier), 0, $total, $inv->client_id],
-            ]);
+            ], $selfVat));
         }
 
         return $out;
@@ -324,10 +373,10 @@ class PostingService
     private function cashExpenses(User $user): array
     {
         $out = [];
-        foreach (Expense::where('user_id', $user->id)->whereNull('incoming_invoice_id')->whereNull('bank_transaction_id')->get(['id', 'name', 'amount', 'date']) as $x) {
+        foreach (Expense::where('user_id', $user->id)->whereNull('incoming_invoice_id')->whereNull('bank_transaction_id')->get(['id', 'name', 'amount', 'date', 'cost_center_id']) as $x) {
             $date = Carbon::parse($x->date)->toDateString();
             $out[] = $this->entry($date, 'expense', "expense:{$x->id}", 'Трошок ' . $x->name, [
-                [$this->acc('other_expense'), (float) $x->amount, 0],
+                [$this->acc('other_expense'), (float) $x->amount, 0, null, null, $x->cost_center_id],
                 [$this->acc('cash'), 0, (float) $x->amount],
             ]);
         }
@@ -340,14 +389,27 @@ class PostingService
     {
         $out = [];
         // Плати: бруто трошок / нето обврска кон вработените, придонеси и ПДД
-        foreach (\App\Models\PayrollRun::where('user_id', $user->id)->get() as $r) {
+        foreach (\App\Models\PayrollRun::where('user_id', $user->id)->with('items.employee:id,cost_center_id')->get() as $r) {
             $date = Carbon::createFromFormat('Y-m', $r->period)->endOfMonth()->toDateString();
-            $out[] = $this->entry($date, 'payroll', "payroll:{$r->id}", 'Плата за ' . Carbon::createFromFormat('Y-m', $r->period)->format('m.Y'), [
-                [$this->acc('salaries_expense'), $r->gross, 0],
+            // Бруто трошокот по место на трошок на вработениот
+            $byCenter = [];
+            foreach ($r->items as $item) {
+                $cc = $item->employee?->cost_center_id ?? 0;
+                $byCenter[$cc] = ($byCenter[$cc] ?? 0) + (float) $item->gross;
+            }
+            $assigned = array_sum($byCenter);
+            $expense = [];
+            foreach ($byCenter as $cc => $gross) {
+                $expense[] = [$this->acc('salaries_expense'), $gross, 0, null, null, $cc ?: null];
+            }
+            if (abs((float) $r->gross - $assigned) > 0.005) {
+                $expense[] = [$this->acc('salaries_expense'), (float) $r->gross - $assigned, 0];
+            }
+            $out[] = $this->entry($date, 'payroll', "payroll:{$r->id}", 'Плата за ' . Carbon::createFromFormat('Y-m', $r->period)->format('m.Y'), array_merge($expense, [
                 [$this->acc('salaries_payable'), 0, $r->net],
                 [$this->acc('contributions_payable'), 0, $r->contributions],
                 [$this->acc('pit_payable'), 0, $r->pit],
-            ]);
+            ]));
         }
         foreach (PddCalculation::where('user_id', $user->id)->whereIn('status', ['submitted', 'accepted', 'paid'])->with('contracts')->get() as $c) {
             $date = $c->payment_date->toDateString();
@@ -404,9 +466,13 @@ class PostingService
             }
 
             if (abs($left) > 0.005) {
+                $soleTrader = (bool) $this->agency?->isSoleTrader();
                 $counter = match (true) {
                     $tx->type === 'income' && $tx->category === 'card_settlement' => 'card_receivables',
                     $tx->category === 'transfer' => 'transfer',
+                    // Трговец поединец: приватни повлекувања / вложувања на сопственикот
+                    $soleTrader && $tx->category === 'owner' => 'owner_account',
+                    $tx->category === 'travel' => 'travel_payable',
                     $tx->type === 'income' && in_array($tx->category, ['loan', 'owner'], true) => 'loans_received',
                     in_array($tx->category, ['loan', 'owner'], true) => 'loans_given',
                     $tx->type === 'income' => 'suspense_in',
@@ -417,6 +483,13 @@ class PostingService
                     $tx->category === 'expense' => 'other_expense',
                     default => 'suspense_out',
                 };
+                // Прилив од картички: банката плаќа нето, провизијата се одвојува по стапката од поставките
+                $rate = (float) ($this->agency?->card_commission_rate ?? 0);
+                if ($counter === 'card_receivables' && $rate > 0 && $rate < 100) {
+                    $commission = round($left * $rate / (100 - $rate), 2);
+                    $lines[] = [$this->acc('card_fees'), $commission, 0, null, 'Провизија за картички ' . rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.') . '%'];
+                    $left += $commission;
+                }
                 $lines[] = $tx->type === 'income'
                     ? [$this->acc($counter), 0, $left, $tx->client_id, $who]
                     : [$this->acc($counter), $left, 0, $tx->client_id, $who];
@@ -433,11 +506,13 @@ class PostingService
     private function depreciation(User $user): array
     {
         $byMonth = [];
+        $centers = [];
         foreach (\App\Models\FixedAsset::where('user_id', $user->id)->get() as $a) {
             $group = config('fixed_assets.groups')[$a->group_code] ?? [];
             $accumulated = $group['accumulated'] ?? '019';
             foreach ($a->schedule(now()->endOfMonth()->toDateString()) as $month => $amount) {
                 $byMonth[$month][$accumulated] = ($byMonth[$month][$accumulated] ?? 0) + $amount;
+                $centers[$month][$a->cost_center_id ?? 0] = ($centers[$month][$a->cost_center_id ?? 0] ?? 0) + $amount;
             }
             // Расходување / продажба: сегашната вредност оди на расход (460)
             if ($a->disposed_at) {
@@ -452,7 +527,10 @@ class PostingService
         }
         foreach ($byMonth as $month => $accounts) {
             $date = Carbon::createFromFormat('Y-m', $month)->endOfMonth()->toDateString();
-            $lines = [[$this->acc('depreciation'), array_sum($accounts), 0]];
+            $lines = [];
+            foreach ($centers[$month] ?? [0 => array_sum($accounts)] as $cc => $amount) {
+                $lines[] = [$this->acc('depreciation'), $amount, 0, null, null, $cc ?: null];
+            }
             foreach ($accounts as $acc => $amount) {
                 $lines[] = [(string) $acc, 0, $amount];
             }
@@ -466,7 +544,8 @@ class PostingService
     private function cash(User $user): array
     {
         $out = [];
-        foreach (\App\Models\CashEntry::where('user_id', $user->id)->with('allocations.document')->get() as $c) {
+        // Уплатницата за готовината од Z-извештајот се книжи со самиот Z-извештај
+        foreach (\App\Models\CashEntry::where('user_id', $user->id)->whereNull('daily_fiscal_report_id')->with('allocations.document')->get() as $c) {
             $date = $c->date->toDateString();
             $lines = [];
             $left = (float) $c->amount;
@@ -488,6 +567,8 @@ class PostingService
                         'bank_deposit', 'bank_withdrawal' => 'transfer',
                         'expense' => 'other_expense',
                         'advance' => 'travel_advances',
+                        'travel' => 'travel_payable',
+                        'owner' => $this->agency?->isSoleTrader() ? 'owner_account' : ($c->type === 'in' ? 'loans_received' : 'loans_given'),
                         'salary' => 'individuals',
                         default => $c->type === 'in' ? 'suspense_in' : 'suspense_out',
                     };
@@ -496,6 +577,49 @@ class PostingService
             }
             $lines[] = $c->type === 'in' ? [$this->acc('cash'), (float) $c->amount, 0] : [$this->acc('cash'), 0, (float) $c->amount];
             $out[] = $this->entry($date, 'cash', "cash:{$c->id}", ($c->type === 'in' ? 'Уплатница ' : 'Исплатница ') . $c->number . ' — ' . $c->description, $lines);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Фискален апарат: Z-извештај на касата — готовината во благајна, картичките во 127 (ги затвора
+     * приливот од банката), приход и ДДВ по стапки.
+     */
+    private function fiscalReports(User $user): array
+    {
+        $out = [];
+        foreach ($user->dailyFiscalReports()->where('mode', 'register')->get() as $z) {
+            $date = $z->date->toDateString();
+            $payer = VatService::isPayerOn($this->agency, $date);
+            $rows = $z->byRate();
+            $gross = array_sum(array_column($rows, 'gross'));
+            $tax = $payer ? array_sum(array_column($rows, 'tax')) : 0;
+            $cash = min((float) $z->cash, $gross);
+            $out[] = $this->entry($date, 'fiscal', "fiscal:{$z->id}", 'Z-извештај ' . ($z->report_number ?: $z->date->format('d.m.Y')) . ($z->fiscal_device ? " ({$z->fiscal_device})" : ''), [
+                [$this->acc('cash'), $cash, 0],
+                [$this->acc('card_receivables'), $gross - $cash, 0, null, 'Картички и друго плаќање'],
+                [$this->acc('sales_goods'), 0, $gross - $tax, null, null, $z->cost_center_id],
+                [$this->acc('output_vat'), 0, $tax],
+            ]);
+        }
+
+        return $out;
+    }
+
+    /** Патни налози: трошокот на денот на пресметката, аконтацијата се затвора, разликата е обврска кон патникот */
+    private function travelOrders(User $user): array
+    {
+        $out = [];
+        foreach (\App\Models\TravelOrder::where('user_id', $user->id)->where('status', 'settled')->with('employee:id,name')->get() as $t) {
+            $date = ($t->settled_at ?? $t->return_at ?? $t->date)->toDateString();
+            $total = $t->total();
+            $fromAdvance = min($t->advance, $total);
+            $out[] = $this->entry($date, 'travel', "travel:{$t->id}", 'Патен налог ' . $t->number . ' — ' . $t->traveller() . ', ' . $t->destination, [
+                [$this->acc('travel_expense'), $total, 0, null, null, $t->cost_center_id],
+                [$this->acc('travel_advances'), 0, $fromAdvance, null, 'Аконтација'],
+                [$this->acc('travel_payable'), 0, $total - $fromAdvance, null, $t->traveller()],
+            ]);
         }
 
         return $out;
@@ -550,7 +674,7 @@ class PostingService
     /** Drop zero lines; a rounding difference under 1 ден. goes to the largest line so the налог balances */
     private function balance(array $e): array
     {
-        $lines = array_values(array_filter(array_map(fn ($l) => [$l[0], round((float) $l[1], 2), round((float) $l[2], 2), $l[3] ?? null, $l[4] ?? null], $e['lines']),
+        $lines = array_values(array_filter(array_map(fn ($l) => [$l[0], round((float) $l[1], 2), round((float) $l[2], 2), $l[3] ?? null, $l[4] ?? null, $l[5] ?? null], $e['lines']),
             fn ($l) => abs($l[1]) > 0.004 || abs($l[2]) > 0.004));
         if (!$lines) {
             return [];

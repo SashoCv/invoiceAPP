@@ -16,13 +16,24 @@ class Invoice extends Model
         'efaktura_status',
         'efaktura_id',
         'efaktura_sent_at',
+        'efaktura_status_code',
+        'efaktura_qr_link',
+        'efaktura_error',
         'user_id',
         'invoice_number',
         'invoice_prefix',
         'invoice_sequence',
         'invoice_year',
+        'document_type',
+        'related_invoice_id',
+        'reason_code',
+        'reason',
+        'vat_regime',
+        'language',
+        'vat_exemption',
         'client_id',
         'branch_id',
+        'cost_center_id',
         'currency',
         'issue_date',
         'due_date',
@@ -79,6 +90,92 @@ class Invoice extends Model
     public function items(): HasMany
     {
         return $this->hasMany(InvoiceItem::class);
+    }
+
+    /** Видови документи: фактура, авансна фактура, книжно одобрение / задолжение, сторно */
+    public const DOCUMENT_TYPES = ['invoice', 'advance', 'credit_note', 'debit_note', 'storno'];
+
+    /** Префикс на бројот по вид на документ (заедничка нумерација со фактурите) */
+    public const DOCUMENT_PREFIX = ['advance' => 'АФ', 'credit_note' => 'КО', 'debit_note' => 'КЗ', 'storno' => 'СТ'];
+
+    /** Причини за сторнирање (шифрарник на УЈП) */
+    public const STORNO_REASONS = ['S-1', 'S-2', 'S-3', 'S-4', 'S-5'];
+
+    /** Основ за ослободување од ДДВ кај фактура кон странски купувач: [поле во ДДВ-04, даночен индикатор, напомена MK, EN] */
+    public const EXEMPTIONS = [
+        'export_goods' => [7, 'DDV-7-I', 'Ослободено од ДДВ согласно член 24 став 1 точка 1 од ЗДДВ (извоз на добра).', 'VAT exempt under Article 24(1)(1) of the VAT Law — export of goods.'],
+        'foreign_services' => [10, 'DDV-10-14-2', 'Прометот не е предмет на оданочување во земјата согласно член 14 став 2 од ЗДДВ — ДДВ го пресметува примателот.', 'Not subject to VAT in North Macedonia under Article 14(2) of the VAT Law — reverse charge, VAT to be accounted for by the recipient.'],
+    ];
+
+    public static function exemptionNote(?string $exemption, ?string $language): ?string
+    {
+        $e = self::EXEMPTIONS[$exemption] ?? null;
+        if (!$e) {
+            return null;
+        }
+
+        return match ($language) {
+            'en' => $e[3],
+            'mk_en' => $e[2] . ' / ' . $e[3],
+            default => $e[2],
+        };
+    }
+
+    /** Основната фактура на книжно одобрение / задолжение или сторно */
+    public function related(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'related_invoice_id')->withTrashed();
+    }
+
+    /** Документи издадени кон оваа фактура (книжни одобренија, задолженија, сторно) */
+    public function relatedDocuments(): HasMany
+    {
+        return $this->hasMany(Invoice::class, 'related_invoice_id');
+    }
+
+    /** Аванси одбиени во оваа (конечна) фактура */
+    public function advances(): HasMany
+    {
+        return $this->hasMany(InvoiceAdvance::class, 'invoice_id');
+    }
+
+    /** Каде е одбиена оваа авансна фактура */
+    public function advanceUsages(): HasMany
+    {
+        return $this->hasMany(InvoiceAdvance::class, 'advance_invoice_id');
+    }
+
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class);
+    }
+
+    public function isReverseCharge(): bool
+    {
+        return str_starts_with((string) $this->vat_regime, 'reverse');
+    }
+
+    /** Сторнирана: има сторно документ */
+    public function isStornoed(): bool
+    {
+        return $this->relatedDocuments()->where('document_type', 'storno')->exists();
+    }
+
+    /**
+     * Испратена до УЈП (има EUID и не е одбиена) или сторнирана — не смее да се менува ни брише;
+     * исправка само со книжно одобрение / задолжение или сторно.
+     */
+    public function isLocked(): bool
+    {
+        return ($this->efaktura_id && !in_array($this->efaktura_status, ['rejected', 'cancelled'], true))
+            || $this->document_type === 'storno'
+            || $this->isStornoed();
+    }
+
+    /** Износ за плаќање по одбивање на авансите */
+    public function getPayableAttribute(): float
+    {
+        return round((float) $this->total - (float) $this->advances()->sum('amount'), 2);
     }
 
     public function calculateTotals(): void
@@ -150,8 +247,19 @@ class Invoice extends Model
         return 'INV-' . $year . '-' . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
     }
 
+    public function documentLabel(): string
+    {
+        return match ($this->document_type) {
+            'advance' => 'Авансна фактура',
+            'credit_note' => 'Книжно одобрение',
+            'debit_note' => 'Книжно задолжение',
+            'storno' => 'Сторно фактура',
+            default => 'Фактура',
+        };
+    }
+
     public function auditLabel(): string
     {
-        return 'Фактура ' . $this->invoice_number;
+        return $this->documentLabel() . ' ' . $this->invoice_number;
     }
 }

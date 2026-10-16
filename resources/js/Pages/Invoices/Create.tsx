@@ -17,6 +17,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useIsVatPayer } from '@/hooks/use-vat';
 import { formatNumber } from '@/lib/utils';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import InvoiceExtras, { type OpenAdvance } from '@/Components/InvoiceExtras';
 import type { Client, Article, Invoice, Bundle } from '@/types';
 
 type ItemSource = 'article' | 'bundle';
@@ -42,9 +43,11 @@ interface CreateInvoiceProps {
     nextSequence: number;
     invoice?: Invoice;
     isDuplicate?: boolean;
+    advances?: OpenAdvance[];
+    costCenters?: { id: number; code: string; name: string }[];
 }
 
-export default function CreateInvoice({ clients, articles, bundles = [], currentYear, nextSequence, invoice, isDuplicate }: CreateInvoiceProps) {
+export default function CreateInvoice({ clients, articles, bundles = [], currentYear, nextSequence, invoice, isDuplicate, advances = [], costCenters = [] }: CreateInvoiceProps) {
     const { t } = useTranslation();
 
     const defaultItem: InvoiceItem = { article_id: '', bundle_id: '', description: '', code: '', quantity: 1, unit_price: 0, tax_rate: 18, discount: 0, additional_discount: 0, item_source: 'article' };
@@ -75,6 +78,11 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
         invoice_sequence: number;
         notes: string;
         items: InvoiceItem[];
+        vat_regime: string;
+        cost_center_id: string;
+        advance_ids: number[];
+        language: string;
+        vat_exemption: string;
     }>({
         client_id: invoice?.client_id?.toString() || '',
         branch_id: (invoice as any)?.branch_id?.toString() || '',
@@ -85,6 +93,11 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
         invoice_sequence: nextSequence,
         notes: invoice?.notes || '',
         items: invoice?.items?.map(mapExistingItem) || [defaultItem],
+        vat_regime: (invoice as { vat_regime?: string } | undefined)?.vat_regime || 'standard',
+        cost_center_id: (invoice as { cost_center_id?: number | null } | undefined)?.cost_center_id?.toString() || '',
+        advance_ids: [],
+        language: (invoice as { language?: string } | undefined)?.language || 'mk',
+        vat_exemption: (invoice as { vat_exemption?: string | null } | undefined)?.vat_exemption || '',
     });
 
     const addItem = () => {
@@ -156,7 +169,9 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
 
     // Не-обврзник за ДДВ на датумот на фактурата: ставките се без ДДВ
     const isVatPayer = useIsVatPayer(data.issue_date);
-    const effectiveTax = (rate: number) => (isVatPayer ? rate : 0);
+    // Странски купувач: извоз / услуга со место на промет во странство — без ДДВ
+    const isForeign = !!(clients.find((c) => c.id.toString() === data.client_id) as { is_foreign?: boolean } | undefined)?.is_foreign;
+    const effectiveTax = (rate: number) => (isVatPayer && data.vat_regime === 'standard' && !isForeign ? rate : 0);
 
     const calculateItemTotal = (item: InvoiceItem) => {
         const base = item.quantity * item.unit_price;
@@ -222,6 +237,10 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
                                             client_id: v,
                                             branch_id: '',
                                             items: prev.items.map(item => ({ ...item, discount: clientDiscount, additional_discount: clientAdditionalDiscount })),
+                                            // Странски купувач: англиски документ, извоз, девизи
+                                            ...((client as { is_foreign?: boolean } | undefined)?.is_foreign
+                                                ? { language: prev.language === 'mk' ? 'en' : prev.language, vat_exemption: prev.vat_exemption || 'export_goods', vat_regime: 'standard', currency: prev.currency === 'MKD' ? 'EUR' : prev.currency }
+                                                : { language: 'mk', vat_exemption: '' }),
                                         }));
                                     }}>
                                         <SelectTrigger className="mt-1" error={errors.client_id}>
@@ -523,6 +542,23 @@ export default function CreateInvoice({ clients, articles, bundles = [], current
                             </div>
                         </CardContent>
                     </Card>
+
+                    <InvoiceExtras
+                        clientId={data.client_id}
+                        currency={data.currency}
+                        vatRegime={data.vat_regime}
+                        costCenterId={data.cost_center_id}
+                        advanceIds={data.advance_ids}
+                        advances={advances}
+                        costCenters={costCenters}
+                        isVatPayer={isVatPayer}
+                        isForeign={isForeign}
+                        language={data.language}
+                        vatExemption={data.vat_exemption}
+                        total={total}
+                        error={(errors as Record<string, string>).vat_regime}
+                        onChange={(patch) => setData((prev) => ({ ...prev, ...patch }))}
+                    />
 
                     {/* Notes */}
                     <Card className="mb-6">

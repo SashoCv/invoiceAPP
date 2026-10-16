@@ -1,0 +1,26 @@
+<?php
+
+return [
+    'title' => 'Cards — commission',
+    'subtitle' => 'Card sales (e-commerce, Z reports) are a receivable on 127; the bank pays the net amount. The commission is split automatically by rate and the remainder is reconciled.',
+    'rate_title' => 'Commission rate',
+    'rate' => 'Commission %',
+    'use_suggested' => 'Use :rate%',
+    'rate_hint' => 'Each card settlement is posted Dr 100 net, Dr 446 commission / Cr 127 gross. The suggestion is the actual rate for the year (sales − net settled) / sales.',
+    'adjust_title' => 'Reconcile 127',
+    'balance_now' => 'Balance of 127 at year end',
+    'adjust_date' => 'Date',
+    'adjust_amount' => 'Amount (commission)',
+    'adjust' => 'Post reconciliation',
+    'adjust_hint' => 'When everything is settled (all settlements for sales up to the date are in the statements), the remainder on 127 is a commission difference: posted Dr 446 / Cr 127 (manual entry).',
+    'adjusted_on' => 'Reconciliation :date, entry :number',
+    'month' => 'Month',
+    'sales' => 'Card sales',
+    'net' => 'Net settled',
+    'commission' => 'Commission',
+    'effective' => 'Rate',
+    'balance' => 'Balance 127',
+    'opening' => 'Opening balance',
+    'saved' => 'Rate saved — the books will be re-posted.',
+    'adjusted' => 'Reconciliation posted.',
+];

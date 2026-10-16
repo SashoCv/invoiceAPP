@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\DB;
  *  - курсни разлики на отворените девизни ставки на 31.12 (775 / 475);
  *  - Биланс на успех и Биланс на состојба од главната книга (позиции по групи на сметки);
  *  - даночен биланс ДБ (добивка + непризнаени расходи × 10%) и проверка за ДБ-ВП;
+ *  - трговец поединец (ТП): ДЛД-ДБ — данок на личен доход од вршење дејност 10% (обврска 235),
+ *    без ДБ-ВП; приватните повлекувања (254) се пребиваат со нето добивката;
  *  - налог за затворање: класа 4 и 7 → 800 / 801 → 810 данок → 820 / 821 → 950 / 960.
  * Салдата на билансните сметки се пренесуваат автоматски (книгите се водат непрекинато).
  */
@@ -223,9 +225,12 @@ class YearEndService
         $tax = round($base * self::PROFIT_TAX / 100, 2);
 
         // ДБ-ВП: данок на вкупен приход 1% — задолжително до 3.000.000 ден. приход, по избор до 6.000.000
+        // (само за трговски друштва; трговец поединец поднесува ДЛД-ДБ)
         $revenue = $is['income'];
+        $soleTrader = (bool) $user->agency?->isSoleTrader();
 
         return [
+            'sole_trader' => $soleTrader,
             'profit' => $is['profit'],
             'adjustments' => $adjustments,
             'non_deductible' => round($nonDeductible, 2),
@@ -235,10 +240,16 @@ class YearEndService
             'payable' => round($tax - (float) $tb->advances_paid, 2),
             'monthly_advance_next_year' => round($tax / 12, 2),
             'revenue' => $revenue,
-            'db_vp' => ['eligible' => $revenue <= 6_000_000, 'mandatory' => $revenue <= 3_000_000, 'tax' => round($revenue * 0.01, 2)],
-            'regime' => $tb->regime ?? 'db',
+            'db_vp' => ['eligible' => !$soleTrader && $revenue <= 6_000_000, 'mandatory' => !$soleTrader && $revenue <= 3_000_000, 'tax' => round($revenue * 0.01, 2)],
+            'regime' => $soleTrader ? 'dld' : ($tb->regime ?? 'db'),
+            'owner_withdrawals' => $soleTrader ? round((float) ($b['a' . $this->ownerAccount($user)] ?? 0), 2) : 0,
             'status' => $tb->status ?? 'draft',
         ];
+    }
+
+    private function ownerAccount(User $user): string
+    {
+        return (string) (($user->agency?->account_mapping ?? [])['owner_account'] ?? config('accounting.accounts.owner_account'));
     }
 
     /** Налог за затворање на годината: приходи и расходи → резултат → данок → нето → задржана добивка / загуба */
@@ -248,7 +259,12 @@ class YearEndService
         $b = $this->balances($user, "{$year}-01-01", $date, false);
         $tax = $this->taxBalance($user, $year);
 
-        DB::transaction(function () use ($user, $date, $b, $tax) {
+        $taxAccount = $tax['sole_trader'] ? '235' : '233'; // ТП: персонален данок на доход од вршење дејност
+        $owner = $this->ownerAccount($user);
+        // Повлекувања на сопственикот (ТП) до крајот на годината — дебитно салдо на 254
+        $withdrawn = $tax['sole_trader'] ? max(0, (float) ($this->balances($user, "{$year}-01-01", $date, true)['a' . $owner] ?? 0)) : 0;
+
+        DB::transaction(function () use ($user, $date, $b, $tax, $taxAccount, $owner, $withdrawn) {
             JournalEntry::where('user_id', $user->id)->where('doc_type', 'year_closing')->where('date', $date)->delete();
             $entry = JournalEntry::create(['user_id' => $user->id, 'date' => $date, 'kind' => 'closing', 'doc_type' => 'year_closing', 'description' => 'Затворање на приходи и расходи и утврдување на резултатот за ' . substr($date, 0, 4)]);
             $lines = [];
@@ -267,8 +283,8 @@ class YearEndService
             if ($result >= 0) {
                 $lines[] = ['800', 0, $result];                          // Добивка пред оданочување
                 $lines[] = ['800', $result, 0];
-                $lines[] = ['810', $profitTax, 0];                       // Данок на добивка
-                $lines[] = ['233', 0, $profitTax];                       // Обврска за данок на добивка
+                $lines[] = ['810', $profitTax, 0];                       // Данок на добивка / ПДД од дејност (ТП)
+                $lines[] = [$taxAccount, 0, $profitTax];                 // Обврска за данокот
                 $net = round($result - $profitTax, 2);
                 $lines[] = ['820', 0, $net];                             // Нето добивка
                 $lines[] = ['950', 0, 0];
@@ -278,6 +294,12 @@ class YearEndService
                 $lines[] = ['810', 0, $profitTax];
                 $lines[] = ['800', $profitTax, 0];
                 $lines[] = ['800', 0, $profitTax];
+                // ТП: приватните повлекувања во текот на годината се исплатена добивка на сопственикот
+                if ($net > 0 && $withdrawn > 0) {
+                    $offset = round(min($net, $withdrawn), 2);
+                    $lines[] = ['951', $offset, 0];
+                    $lines[] = [$owner, 0, $offset];
+                }
             } else {
                 $loss = -$result;
                 $lines[] = ['801', $loss, 0];                            // Загуба пред оданочување
@@ -285,7 +307,7 @@ class YearEndService
                 $lines[] = ['961', $loss, 0];                            // Загуба за тековната година
                 if ($profitTax > 0) {                                    // данок од непризнаени расходи и при загуба
                     $lines[] = ['810', $profitTax, 0];
-                    $lines[] = ['233', 0, $profitTax];
+                    $lines[] = [$taxAccount, 0, $profitTax];
                     $lines[] = ['961', $profitTax, 0];
                     $lines[] = ['810', 0, $profitTax];
                 }

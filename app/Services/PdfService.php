@@ -29,20 +29,46 @@ class PdfService
      */
     public function generateInvoicePdf(Invoice $invoice): string
     {
-        $invoice->load(['client', 'branch', 'items', 'user.agency', 'user.bankAccounts']);
+        $invoice->load(['client', 'branch', 'items', 'user.agency', 'user.bankAccounts', 'related', 'advances.advanceInvoice']);
 
         $template = $invoice->user->invoice_template ?? 'classic';
         $bankAccount = $this->getDefaultBankAccount($invoice->user, $invoice->currency);
 
+        // Јазик на документот (фактура кон странство: англиски или двојазично)
+        \App\Support\DocumentLabels::use($invoice->language);
+        $title = match ($invoice->document_type) {
+            'advance' => 'АВАНСНА ФАКТУРА',
+            'credit_note' => 'КНИЖНО ОДОБРЕНИЕ',
+            'debit_note' => 'КНИЖНО ЗАДОЛЖЕНИЕ',
+            'storno' => 'СТОРНО ФАКТУРА',
+            default => 'ФАКТУРА',
+        };
+
+        // Странски купувач: основ за ослободување од ДДВ, противвредност во денари, SWIFT
+        $foreign = null;
+        if ($invoice->client?->is_foreign) {
+            $rate = $invoice->currency !== 'MKD' ? (float) ((new \App\Services\CurrencyConverter())->getRate($invoice->currency, $invoice->issue_date->toDateString()) ?? 0) : 0;
+            $foreign = [
+                'buyer' => collect([$invoice->client->company ?: $invoice->client->name, $invoice->client->country,
+                    $invoice->client->tax_number ? doc_label('ДДВ број:') . ' ' . $invoice->client->tax_number : null])->filter()->implode(', '),
+                'note' => Invoice::exemptionNote($invoice->vat_exemption ?: 'export_goods', $invoice->language),
+                'rate' => $rate,
+                'mkd' => $rate > 0 ? round((float) $invoice->total * $rate, 2) : null,
+                'date' => $invoice->issue_date->format('d.m.Y'),
+                'swift' => $bankAccount?->swift,
+                'iban' => $bankAccount?->iban,
+            ];
+        }
+
         $data = [
             'type' => 'invoice',
             'template' => $template,
-            'title' => 'Фактура ' . $invoice->invoice_number,
-            'docTitle' => 'ФАКТУРА',
+            'title' => doc_label($title) . ' ' . $invoice->invoice_number,
+            'docTitle' => doc_label($title),
             'docNumber' => $invoice->invoice_number,
             'issueDate' => $invoice->issue_date?->format('d.m.Y'),
             'dueDate' => $invoice->due_date?->format('d.m.Y'),
-            'dueDateLabel' => 'Датум на доспевање',
+            'dueDateLabel' => doc_label('Датум на доспевање'),
             'currency' => $invoice->currency,
             'currencySymbol' => $this->currencySymbols[$invoice->currency] ?? $invoice->currency,
             'subtotal' => $invoice->subtotal,
@@ -53,17 +79,52 @@ class PdfService
             // „Повикување на број“ = број на фактурата, за автоматско поврзување на уплатата од изводот
             'notes' => trim(implode("\n", array_filter([
                 \App\Services\Accounting\VatService::isPayerOn($invoice->user->agency, $invoice->issue_date) ? null : __('vat.non_payer_invoice_note', [], 'mk'),
-                'Повикување на број: ' . $invoice->invoice_number,
+                $invoice->related ? doc_label('Кон фактура') . ' ' . $invoice->related->invoice_number . ' (' . $invoice->related->issue_date->format('d.m.Y') . ')' : null,
+                $invoice->isReverseCharge() ? __('documents.regime_' . $invoice->vat_regime . '_note', [], 'mk') : null,
+                $invoice->advances->isNotEmpty() ? doc_label('Одбиен аванс') . ': ' . number_format((float) $invoice->advances->sum('amount'), 2, ',', '.') . ' ' . $invoice->currency
+                    . ' — ' . doc_label('За плаќање') . ': ' . number_format($invoice->payable, 2, ',', '.') . ' ' . $invoice->currency : null,
+                doc_label('Повикување на број:') . ' ' . $invoice->invoice_number,
                 $invoice->notes,
             ]))),
+            'foreign' => $foreign,
             'client' => $invoice->client,
             'branch' => $invoice->branch,
             'agency' => $invoice->user->agency,
             'items' => $invoice->items,
             'bankAccount' => $bankAccount,
+            // е-Фактура: EUID и QR линк од УЈП
+            'efaktura' => $invoice->efaktura_id ? [
+                'euid' => $invoice->efaktura_id,
+                'link' => $invoice->efaktura_qr_link,
+                'received' => $invoice->efaktura_sent_at?->format('d.m.Y H:i'),
+                'qr' => $invoice->efaktura_qr_link ? (new \chillerlan\QRCode\QRCode(new \chillerlan\QRCode\QROptions(['outputBase64' => true, 'outputType' => 'svg'])))->render($invoice->efaktura_qr_link) : null,
+            ] : null,
         ];
 
-        return $this->generatePdf($data, "invoice_{$invoice->id}");
+        try {
+            return $this->generatePdf($data, "invoice_{$invoice->id}");
+        } finally {
+            \App\Support\DocumentLabels::use('mk');
+        }
+    }
+
+    /** Странски купувач: купувач со ДДВ број и противвредност во денари по курсот на НБРМ (и SWIFT / IBAN) */
+    private function foreignBlock($client, string $currency, float $total, $date, $bankAccount, ?string $note = null): ?array
+    {
+        if (!$client?->is_foreign) {
+            return null;
+        }
+        $rate = $currency !== 'MKD' ? (float) ((new \App\Services\CurrencyConverter())->getRate($currency, $date->toDateString()) ?? 0) : 0;
+
+        return [
+            'buyer' => collect([$client->company ?: $client->name, $client->country, $client->tax_number ? doc_label('ДДВ број:') . ' ' . $client->tax_number : null])->filter()->implode(', '),
+            'note' => $note,
+            'rate' => $rate,
+            'mkd' => $rate > 0 ? round($total * $rate, 2) : null,
+            'date' => $date->format('d.m.Y'),
+            'swift' => $bankAccount?->swift,
+            'iban' => $bankAccount?->iban,
+        ];
     }
 
     /**
@@ -75,16 +136,17 @@ class PdfService
 
         $template = $proforma->user->proforma_template ?? $proforma->user->invoice_template ?? 'classic';
         $bankAccount = $this->getDefaultBankAccount($proforma->user, $proforma->currency);
+        \App\Support\DocumentLabels::use($proforma->language);
 
         $data = [
             'type' => 'proforma',
             'template' => $template,
-            'title' => 'Профактура ' . $proforma->proforma_number,
-            'docTitle' => 'ПРОФАКТУРА',
+            'title' => doc_label('ПРОФАКТУРА') . ' ' . $proforma->proforma_number,
+            'docTitle' => doc_label('ПРОФАКТУРА'),
             'docNumber' => $proforma->proforma_number,
             'issueDate' => $proforma->issue_date?->format('d.m.Y'),
             'dueDate' => $proforma->valid_until?->format('d.m.Y'),
-            'dueDateLabel' => 'Важи до',
+            'dueDateLabel' => doc_label('Важи до'),
             'currency' => $proforma->currency,
             'currencySymbol' => $this->currencySymbols[$proforma->currency] ?? $proforma->currency,
             'subtotal' => $proforma->subtotal,
@@ -97,9 +159,14 @@ class PdfService
             'agency' => $proforma->user->agency,
             'items' => $proforma->items,
             'bankAccount' => $bankAccount,
+            'foreign' => $this->foreignBlock($proforma->client, $proforma->currency, (float) $proforma->total, $proforma->issue_date, $bankAccount),
         ];
 
-        return $this->generatePdf($data, "proforma_{$proforma->id}");
+        try {
+            return $this->generatePdf($data, "proforma_{$proforma->id}");
+        } finally {
+            \App\Support\DocumentLabels::use('mk');
+        }
     }
 
     /**
@@ -110,19 +177,20 @@ class PdfService
         $offer->load(['client', 'branch', 'items', 'user.agency', 'user.bankAccounts']);
 
         $template = $offer->user->offer_template ?? 'classic';
+        \App\Support\DocumentLabels::use($offer->language);
 
         $data = [
             'type' => 'offer',
             'template' => $template,
-            'title' => 'Понуда ' . $offer->offer_number,
-            'docTitle' => 'ПОНУДА',
+            'title' => doc_label('ПОНУДА') . ' ' . $offer->offer_number,
+            'docTitle' => doc_label('ПОНУДА'),
             'docNumber' => $offer->offer_number,
             'offerTitle' => $offer->title,
             'offerContent' => $offer->content,
             'hasItems' => $offer->has_items,
             'issueDate' => $offer->issue_date?->format('d.m.Y'),
             'dueDate' => $offer->valid_until?->format('d.m.Y'),
-            'dueDateLabel' => 'Важи до',
+            'dueDateLabel' => doc_label('Важи до'),
             'currency' => $offer->currency,
             'currencySymbol' => $this->currencySymbols[$offer->currency] ?? $offer->currency,
             'subtotal' => $offer->subtotal,
@@ -137,7 +205,11 @@ class PdfService
             'bankAccount' => null,
         ];
 
-        return $this->generatePdf($data, "offer_{$offer->id}");
+try {
+            return $this->generatePdf($data, "offer_{$offer->id}");
+        } finally {
+            \App\Support\DocumentLabels::use('mk');
+        }
     }
 
     /**

@@ -1,6 +1,7 @@
 import { FormEventHandler } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
+import DocumentLanguage from '@/Components/DocumentLanguage';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -65,6 +66,7 @@ export default function EditProforma({ proforma, clients, articles, bundles = []
         client_id: proforma.client_id.toString(),
         branch_id: (proforma as any).branch_id?.toString() || '',
         currency: proforma.currency,
+        language: ((proforma as { language?: string }).language || 'mk'),
         issue_date: proforma.issue_date,
         valid_until: proforma.valid_until,
         proforma_prefix: proforma.proforma_prefix || '',
@@ -484,6 +486,8 @@ export default function EditProforma({ proforma, clients, articles, bundles = []
                             </div>
                         </CardContent>
                     </Card>
+
+                    <DocumentLanguage clients={clients} clientId={data.client_id} value={data.language} onChange={(v) => setData('language', v)} />
 
                     {/* Notes */}
                     <Card className="mb-6">

@@ -47,6 +47,13 @@ import {
     ListTree,
     Lock,
     FileCode2,
+    Plane,
+    CreditCard,
+    Target,
+    Search,
+    ChevronRight,
+    BarChart3,
+    CalendarDays,
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import type { PageProps } from '@/types';
@@ -60,15 +67,21 @@ interface NavItem {
     isNew?: boolean;
     /** Заклучено — само со пакетот „Сметководство“ */
     locked?: boolean;
+    /** Подгрупа во секцијата (на пр. „Книги“) — се прикажува како мал наслов пред ставката */
+    group?: string;
 }
 
 /** New menu items carry the „Ново“ badge until this date */
 const NEW_UNTIL = '2027-01-31';
 
 interface NavSection {
+    key: string;
     label?: string;
+    icon?: React.ElementType;
     items: NavItem[];
 }
+
+const OPEN_KEY = 'fynvo-nav-open';
 
 export default function AppLayout({ children }: PropsWithChildren) {
     const { t, locale } = useTranslation();
@@ -108,193 +121,139 @@ export default function AppLayout({ children }: PropsWithChildren) {
     const hasAccounting = auth.subscription?.hasAccounting ?? false;
     const showNew = new Date().toISOString().slice(0, 10) <= NEW_UNTIL;
 
+    const is = (prefix: string) => currentPath === prefix || currentPath.startsWith(prefix + '/') || currentPath.startsWith(prefix + '?');
     const navSections: NavSection[] = [
         {
+            key: 'home',
             items: [
-                {
-                    name: t('navigation.dashboard'),
-                    href: '/dashboard',
-                    icon: LayoutDashboard,
-                    active: currentPath === '/dashboard',
-                },
-                {
-                    name: t('navigation.warehouse_dashboard'),
-                    href: '/warehouse',
-                    icon: Warehouse,
-                    active: currentPath === '/warehouse',
-                },
-                {
-                    name: t('navigation.profitability'),
-                    href: '/profitability',
-                    icon: TrendingUp,
-                    active: currentPath === '/profitability',
-                },
-                {
-                    name: t('navigation.purchase_prices'),
-                    href: '/purchase-prices',
-                    icon: DollarSign,
-                    active: currentPath.startsWith('/purchase-prices'),
-                },
-                {
-                    name: t('navigation.trade_ledger'),
-                    href: '/trade-ledger',
-                    icon: BookText,
-                    active: currentPath.startsWith('/trade-ledger'),
-                },
-                {
-                    name: t('navigation.daily_financial_report'),
-                    href: '/daily-financial-report',
-                    icon: TrendingUp,
-                    active: currentPath.startsWith('/daily-financial-report'),
-                },
-                {
-                    name: t('navigation.accounting_reports'),
-                    href: '/accounting-reports',
-                    icon: Scale,
-                    active: currentPath.startsWith('/accounting-reports'),
-                },
+                { name: t('navigation.dashboard'), href: '/dashboard', icon: LayoutDashboard, active: currentPath === '/dashboard' },
             ],
         },
         {
-            label: 'Shopify',
+            key: 'sales',
+            label: t('navigation.section_sales'),
+            icon: FileText,
             items: [
-                {
-                    name: t('navigation.shopify_sales'),
-                    href: '/shopify/profitability',
-                    icon: ShoppingBag,
-                    active: currentPath === '/shopify/profitability',
-                },
-                {
-                    name: t('navigation.shopify_orders'),
-                    href: '/shopify/orders',
-                    icon: ShoppingBag,
-                    active: currentPath === '/shopify/orders' || (currentPath.startsWith('/shopify/orders/') && currentPath !== '/shopify/orders/pending'),
-                },
-                {
-                    name: t('navigation.shopify_pending'),
-                    href: '/shopify/orders/pending',
-                    icon: Clock,
-                    active: currentPath === '/shopify/orders/pending',
-                },
-                {
-                    name: t('navigation.shopify_payment_check'),
-                    href: '/shopify/payment-check',
-                    icon: ShieldCheck,
-                    active: currentPath.startsWith('/shopify/payment-check'),
-                },
+                { name: t('navigation.invoices'), href: '/invoices', icon: FileText, active: is('/invoices') || is('/invoice-notes') || is('/advance-invoices') },
+                { name: t('navigation.proforma_invoices'), href: '/proforma-invoices', icon: FileCheck, active: is('/proforma-invoices') },
+                { name: t('navigation.offers'), href: '/offers', icon: ClipboardList, active: is('/offers') },
+                { name: t('efaktura.nav'), href: '/e-invoices', icon: FileCode2, active: is('/e-invoices'), isNew: true },
+                { name: t('books.nav_payments'), href: '/payments', icon: Wallet, active: is('/payments'), isNew: true },
+                { name: t('navigation.clients'), href: '/clients', icon: Users, active: is('/clients') },
             ],
         },
         {
-            label: t('navigation.section_documents'),
+            key: 'warehouse',
+            label: t('navigation.section_warehouse'),
+            icon: Warehouse,
             items: [
-                {
-                    name: t('navigation.invoices'),
-                    href: '/invoices',
-                    icon: FileText,
-                    active: currentPath.startsWith('/invoices'),
-                },
-                {
-                    name: t('navigation.proforma_invoices'),
-                    href: '/proforma-invoices',
-                    icon: FileCheck,
-                    active: currentPath.startsWith('/proforma-invoices'),
-                },
-                {
-                    name: t('navigation.offers'),
-                    href: '/offers',
-                    icon: ClipboardList,
-                    active: currentPath.startsWith('/offers'),
-                },
-                {
-                    name: t('efaktura.nav'),
-                    href: '/e-invoices',
-                    icon: FileCode2,
-                    active: currentPath.startsWith('/e-invoices'),
-                    isNew: true,
-                },
-                {
-                    name: t('books.nav_payments'),
-                    href: '/payments',
-                    icon: Wallet,
-                    active: currentPath.startsWith('/payments'),
-                    isNew: true,
-                },
+                { name: t('navigation.warehouse_dashboard'), href: '/warehouse', icon: LayoutDashboard, active: currentPath === '/warehouse' },
+                { name: t('navigation.articles'), href: '/articles', icon: Package, active: is('/articles') },
+                { name: t('navigation.inventory'), href: '/inventory', icon: Warehouse, active: is('/inventory') || is('/bundles') },
+                { name: t('navigation.goods_receipts'), href: '/goods-receipts', icon: ClipboardCheck, active: is('/goods-receipts') },
+                { name: t('navigation.goods_issues'), href: '/goods-issues', icon: PackageMinus, active: is('/goods-issues') },
             ],
         },
         {
-            label: t('navigation.section_manage'),
+            key: 'shop',
+            label: t('navigation.section_ecommerce'),
+            icon: ShoppingBag,
             items: [
-                {
-                    name: t('navigation.clients'),
-                    href: '/clients',
-                    icon: Users,
-                    active: currentPath.startsWith('/clients'),
-                },
-                {
-                    name: t('navigation.articles'),
-                    href: '/articles',
-                    icon: Package,
-                    active: currentPath.startsWith('/articles'),
-                },
-                {
-                    name: t('navigation.inventory'),
-                    href: '/inventory',
-                    icon: Warehouse,
-                    active: currentPath.startsWith('/inventory') || currentPath.startsWith('/bundles'),
-                },
-                {
-                    name: t('navigation.goods_receipts'),
-                    href: '/goods-receipts',
-                    icon: ClipboardCheck,
-                    active: currentPath.startsWith('/goods-receipts'),
-                },
-                {
-                    name: t('navigation.goods_issues'),
-                    href: '/goods-issues',
-                    icon: PackageMinus,
-                    active: currentPath.startsWith('/goods-issues'),
-                },
-                {
-                    name: t('navigation.expenses'),
-                    href: '/expenses',
-                    icon: Receipt,
-                    active: currentPath.startsWith('/expenses'),
-                },
-                {
-                    name: t('navigation.bank_transactions'),
-                    href: '/bank-transactions',
-                    icon: Landmark,
-                    active: currentPath.startsWith('/bank-transactions') || currentPath.startsWith('/bank-statements'),
-                },
-                ...(hasAccounting
-                    ? [{ name: t('books.nav_cash'), href: '/cash', icon: Banknote, active: currentPath.startsWith('/cash'), isNew: true }]
-                    : []),
-                {
-                    name: t('navigation.section_settings'),
-                    href: '/settings/profile',
-                    icon: Settings,
-                    active: currentPath.startsWith('/settings') || currentPath === '/billing',
-                },
+                { name: t('navigation.shopify_sales'), href: '/shopify/profitability', icon: TrendingUp, active: currentPath.startsWith('/shopify/profitability') },
+                { name: t('navigation.shopify_orders'), href: '/shopify/orders', icon: ShoppingBag, active: currentPath === '/shopify/orders' || (currentPath.startsWith('/shopify/orders/') && !currentPath.startsWith('/shopify/orders/pending')) },
+                { name: t('navigation.shopify_pending'), href: '/shopify/orders/pending', icon: Clock, active: currentPath.startsWith('/shopify/orders/pending') },
+                { name: t('navigation.shopify_payment_check'), href: '/shopify/payment-check', icon: ShieldCheck, active: is('/shopify/payment-check') },
+            ],
+        },
+        {
+            key: 'money',
+            label: t('navigation.section_money'),
+            icon: Landmark,
+            items: [
+                { name: t('navigation.expenses'), href: '/expenses', icon: Receipt, active: is('/expenses') },
+                { name: t('navigation.bank_transactions'), href: '/bank-transactions', icon: Landmark, active: is('/bank-transactions') || is('/bank-statements') },
+                ...(hasAccounting ? [{ name: t('books.nav_cash'), href: '/cash', icon: Banknote, active: is('/cash'), isNew: true }] : []),
+            ],
+        },
+        {
+            key: 'reports',
+            label: t('navigation.section_reports'),
+            icon: BarChart3,
+            items: [
+                { name: t('navigation.profitability'), href: '/profitability', icon: TrendingUp, active: is('/profitability') },
+                { name: t('navigation.purchase_prices'), href: '/purchase-prices', icon: DollarSign, active: is('/purchase-prices') },
+                { name: t('navigation.trade_ledger'), href: '/trade-ledger', icon: BookText, active: is('/trade-ledger') },
+                { name: t('navigation.daily_financial_report'), href: '/daily-financial-report', icon: CalendarDays, active: is('/daily-financial-report') },
+                { name: t('navigation.accounting_reports'), href: '/accounting-reports', icon: Scale, active: is('/accounting-reports') },
             ],
         },
         // Пакет „Сметководство“ — the whole bookkeeping lives in this one section
         {
+            key: 'books',
             label: t('books.section'),
+            icon: BookOpen,
             items: hasAccounting
                 ? [
-                      { name: t('books.nav_vat'), href: '/accounting/vat', icon: Percent },
-                      { name: t('books.nav_payroll'), href: '/accounting/payroll', icon: UserRound },
-                      { name: t('books.nav_assets'), href: '/accounting/assets', icon: Building },
-                      { name: t('books.nav_journal'), href: '/accounting/journal', icon: BookOpen },
-                      { name: t('books.nav_ledger'), href: '/accounting/ledger', icon: Library },
-                      { name: t('books.nav_trial_balance'), href: '/accounting/trial-balance', icon: Columns3 },
-                      { name: t('books.nav_year_end'), href: '/accounting/year-end', icon: CalendarCheck },
-                      { name: t('books.nav_annual'), href: '/accounting/annual', icon: FileBarChart },
-                      { name: t('books.nav_chart'), href: '/accounting/chart', icon: ListTree },
-                  ].map((i) => ({ ...i, active: currentPath.startsWith(i.href), isNew: true }))
-                : [{ name: t('books.section'), href: '/accounting/package', icon: Lock, active: currentPath.startsWith('/accounting'), locked: true }],
+                      { name: t('books.nav_vat'), href: '/accounting/vat', icon: Percent, group: t('books.group_obligations') },
+                      { name: t('books.nav_payroll'), href: '/accounting/payroll', icon: UserRound, group: t('books.group_obligations') },
+                      { name: t('books.nav_travel'), href: '/accounting/travel', icon: Plane, group: t('books.group_obligations') },
+                      { name: t('books.nav_assets'), href: '/accounting/assets', icon: Building, group: t('books.group_records') },
+                      { name: t('books.nav_cards'), href: '/accounting/cards', icon: CreditCard, group: t('books.group_records') },
+                      { name: t('books.nav_cost_centers'), href: '/accounting/cost-centers', icon: Target, group: t('books.group_records') },
+                      { name: t('books.nav_journal'), href: '/accounting/journal', icon: BookOpen, group: t('books.group_books') },
+                      { name: t('books.nav_ledger'), href: '/accounting/ledger', icon: Library, group: t('books.group_books') },
+                      { name: t('books.nav_trial_balance'), href: '/accounting/trial-balance', icon: Columns3, group: t('books.group_books') },
+                      { name: t('books.nav_chart'), href: '/accounting/chart', icon: ListTree, group: t('books.group_books') },
+                      { name: t('books.nav_year_end'), href: '/accounting/year-end', icon: CalendarCheck, group: t('books.group_year') },
+                      { name: t('books.nav_annual'), href: '/accounting/annual', icon: FileBarChart, group: t('books.group_year') },
+                  ].map((i) => ({ ...i, active: is(i.href), isNew: true }))
+                : [{ name: t('books.section'), href: '/accounting/package', icon: Lock, active: is('/accounting'), locked: true }],
         },
     ];
+
+    // Отворени секции: таа со активната страница е секогаш отворена; другите се паметат
+    const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
+        try {
+            return JSON.parse(localStorage.getItem(OPEN_KEY) || '{}');
+        } catch {
+            return {};
+        }
+    });
+    const toggleSection = (key: string) => setOpenSections((prev) => {
+        const next = { ...prev, [key]: !isOpen(key, prev) };
+        try {
+            localStorage.setItem(OPEN_KEY, JSON.stringify(next));
+        } catch {
+            /* private mode */
+        }
+        return next;
+    });
+    const isOpen = (key: string, state = openSections) => {
+        const section = navSections.find((x) => x.key === key);
+        if (!section?.label || section.items.some((i) => i.active)) return true;
+        return state[key] ?? key === 'sales';
+    };
+
+    // Пребарување низ менито (⌘K / Ctrl+K)
+    const [navSearch, setNavSearch] = useState('');
+    const searchRef = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                setSidebarOpen(true);
+                searchRef.current?.focus();
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+    const query = navSearch.trim().toLocaleLowerCase();
+    const searchResults = query
+        ? navSections.flatMap((sec) => sec.items.map((i) => ({ ...i, section: sec.label })))
+              .filter((i) => i.name.toLocaleLowerCase().includes(query) || (i.section ?? '').toLocaleLowerCase().includes(query))
+        : [];
+    const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
     const isAdmin = auth.isAdmin;
     const subscriptionActive = auth.subscription?.isActive ?? false;
@@ -331,7 +290,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
                 {/* Sidebar */}
                 <aside
                     className={cn(
-                        'fixed inset-y-0 left-0 z-50 w-[240px] bg-white border-r border-gray-200 flex flex-col transition-transform duration-200 ease-out lg:translate-x-0',
+                        'fixed inset-y-0 left-0 z-50 w-[248px] bg-white border-r border-gray-200 flex flex-col transition-transform duration-200 ease-out lg:translate-x-0',
                         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
                     )}
                 >
@@ -365,144 +324,183 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         </div>
                     )}
 
-                    {/* Navigation */}
-                    <nav className="flex-1 px-3 py-2 overflow-y-auto">
-                        {navSections.map((section, sectionIndex) => (
-                            <div key={sectionIndex} className={sectionIndex > 0 ? 'mt-2 pt-2 border-t border-gray-100' : ''}>
-                                {section.label && (
-                                    <p className="px-2 mb-0.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
-                                        {section.label}
-                                    </p>
-                                )}
-                                <div className="space-y-px">
-                                    {section.items.map((item) => (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            className={cn(
-                                                'flex items-center gap-2 px-2 py-1.5 rounded-md text-[13px] font-medium transition-colors',
-                                                item.active
-                                                    ? 'bg-blue-50 text-blue-600'
-                                                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                                            )}
-                                            onClick={() => setSidebarOpen(false)}
-                                        >
-                                            <item.icon className="w-4 h-4" />
-                                            <span className="flex-1 truncate">{item.name}</span>
-                                            {item.locked && (
-                                                <span title={t('books.locked')}>
-                                                    <Lock className="w-3 h-3 text-gray-400" />
-                                                </span>
-                                            )}
-                                            {item.isNew && showNew && !item.locked && (
-                                                <span className="rounded bg-green-100 px-1.5 py-px text-[9px] font-semibold uppercase text-green-700">
-                                                    {t('books.new')}
-                                                </span>
-                                            )}
-                                        </Link>
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
-
-                        {/* Tools - hidden until ready
-                        <div className="mt-4 pt-4 border-t border-gray-100">
-                            <button
-                                onClick={() => setCalcOpen(true)}
-                                className="flex w-full items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-                            >
-                                <Calculator className="w-5 h-5" />
-                                {t('navigation.currency_calculator')}
-                            </button>
+                    {/* Пребарување */}
+                    <div className="px-3 pt-3 pb-1">
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                            <input
+                                ref={searchRef}
+                                value={navSearch}
+                                onChange={(e) => setNavSearch(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Escape') setNavSearch('');
+                                    if (e.key === 'Enter' && searchResults[0]) {
+                                        router.visit(searchResults[0].href);
+                                        setNavSearch('');
+                                        setSidebarOpen(false);
+                                    }
+                                }}
+                                placeholder={t('navigation.search')}
+                                className="h-8 w-full rounded-md border border-gray-200 bg-gray-50 pl-8 pr-10 text-[13px] text-gray-800 placeholder:text-gray-400 focus:border-blue-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                            />
+                            <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-gray-200 bg-white px-1 text-[10px] font-medium text-gray-400">
+                                {isMac ? '⌘K' : 'Ctrl K'}
+                            </kbd>
                         </div>
-                        */}
+                    </div>
 
-                        {isAdmin && (
-                            <div className="mt-2 pt-2 border-t border-gray-100">
-                                <Link
-                                    href="/admin"
-                                    className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs font-medium transition-colors text-indigo-600 hover:bg-indigo-50"
-                                    onClick={() => setSidebarOpen(false)}
-                                >
-                                    <Shield className="w-4 h-4" />
-                                    {t('navigation.admin_panel')}
-                                </Link>
+                    {/* Navigation */}
+                    <nav className="flex-1 overflow-y-auto px-3 pb-3 pt-1">
+                        {query ? (
+                            <div className="space-y-px pt-1">
+                                {searchResults.length === 0 && <p className="px-2 py-3 text-[13px] text-gray-400">{t('navigation.no_results')}</p>}
+                                {searchResults.map((item) => (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        onClick={() => { setNavSearch(''); setSidebarOpen(false); }}
+                                        className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] text-gray-700 hover:bg-gray-100"
+                                    >
+                                        <item.icon className="h-4 w-4 text-gray-400" />
+                                        <span className="flex-1 truncate">{item.name}</span>
+                                        {item.section && <span className="truncate text-[10px] text-gray-400">{item.section}</span>}
+                                    </Link>
+                                ))}
                             </div>
+                        ) : (
+                            navSections.map((section) => {
+                                const open = isOpen(section.key);
+                                const hasActive = section.items.some((i) => i.active);
+                                const hasNew = showNew && section.items.some((i) => i.isNew && !i.locked);
+                                return (
+                                    <div key={section.key} className={section.label ? 'mt-1' : ''}>
+                                        {section.label && (
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleSection(section.key)}
+                                                aria-expanded={open}
+                                                className={cn(
+                                                    'group flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] font-semibold transition-colors',
+                                                    hasActive ? 'text-gray-900' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                                                )}
+                                            >
+                                                {section.icon && <section.icon className={cn('h-4 w-4', hasActive ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-500')} />}
+                                                <span className="flex-1 truncate text-left">{section.label}</span>
+                                                {!open && hasNew && <span className="h-1.5 w-1.5 rounded-full bg-green-500" title={t('books.new')} />}
+                                                <ChevronRight className={cn('h-3.5 w-3.5 text-gray-400 transition-transform duration-150', open && 'rotate-90')} />
+                                            </button>
+                                        )}
+                                        {open && (
+                                            <div className={cn('space-y-px', section.label && 'mb-1 ml-[15px] border-l border-gray-100 pl-2')}>
+                                                {section.items.map((item, index) => (
+                                                    <div key={item.href}>
+                                                        {item.group && item.group !== section.items[index - 1]?.group && (
+                                                            <p className="px-2 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400">{item.group}</p>
+                                                        )}
+                                                        <Link
+                                                            href={item.href}
+                                                            className={cn(
+                                                                'relative flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors',
+                                                                item.active
+                                                                    ? 'bg-blue-50 font-medium text-blue-700'
+                                                                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                                                            )}
+                                                            onClick={() => setSidebarOpen(false)}
+                                                        >
+                                                            {item.active && section.label && <span className="absolute -left-[9px] top-1.5 bottom-1.5 w-0.5 rounded-full bg-blue-600" />}
+                                                            {!section.label && <item.icon className={cn('h-4 w-4', item.active ? 'text-blue-600' : 'text-gray-400')} />}
+                                                            <span className="flex-1 truncate">{item.name}</span>
+                                                            {item.locked && (
+                                                                <span title={t('books.locked')}>
+                                                                    <Lock className="h-3 w-3 text-gray-400" />
+                                                                </span>
+                                                            )}
+                                                            {item.isNew && showNew && !item.locked && (
+                                                                <span className="h-1.5 w-1.5 rounded-full bg-green-500" title={t('books.new')} />
+                                                            )}
+                                                        </Link>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })
                         )}
                     </nav>
 
                     {/* Bottom section */}
-                    <div className="px-3 py-2 border-t border-gray-100">
-                        {/* Language switcher */}
-                        <div className="flex items-center justify-between mb-2 px-1">
-                            <span className="text-[10px] text-gray-400 uppercase tracking-wider">
-                                {t('navigation.language')}
-                            </span>
-                            <div className="flex gap-1">
-                                <button
-                                    onClick={() => switchLanguage('mk')}
-                                    className={cn(
-                                        'px-2.5 py-1 text-xs font-medium rounded transition-colors',
-                                        locale === 'mk'
-                                            ? 'bg-gray-900 text-white'
-                                            : 'text-gray-500 hover:text-gray-700'
-                                    )}
+                    <div className="border-t border-gray-100 px-3 py-2">
+                        <div className="mb-1 space-y-px">
+                            <Link
+                                href="/settings/profile"
+                                onClick={() => setSidebarOpen(false)}
+                                className={cn(
+                                    'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors',
+                                    currentPath.startsWith('/settings') || currentPath === '/billing' ? 'bg-blue-50 font-medium text-blue-700' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                                )}
+                            >
+                                <Settings className="h-4 w-4 text-gray-400" />
+                                <span className="flex-1">{t('navigation.section_settings')}</span>
+                            </Link>
+                            {isAdmin && (
+                                <Link
+                                    href="/admin"
+                                    onClick={() => setSidebarOpen(false)}
+                                    className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] text-indigo-600 transition-colors hover:bg-indigo-50"
                                 >
-                                    MK
-                                </button>
-                                <button
-                                    onClick={() => switchLanguage('en')}
-                                    className={cn(
-                                        'px-2.5 py-1 text-xs font-medium rounded transition-colors',
-                                        locale === 'en'
-                                            ? 'bg-gray-900 text-white'
-                                            : 'text-gray-500 hover:text-gray-700'
-                                    )}
-                                >
-                                    EN
-                                </button>
-                            </div>
+                                    <Shield className="h-4 w-4" />
+                                    {t('navigation.admin_panel')}
+                                </Link>
+                            )}
                         </div>
 
-                        {/* User */}
-                        <div className="flex items-center gap-2 p-1.5 -mx-1 rounded-md hover:bg-gray-50 transition-colors">
-                            <Avatar className="w-7 h-7">
-                                <AvatarFallback className="bg-gray-200 text-gray-600 text-[10px] font-medium">
+                        {/* User + language */}
+                        <div className="flex items-center gap-2 rounded-md p-1.5">
+                            <Avatar className="h-7 w-7">
+                                <AvatarFallback className="bg-blue-100 text-[10px] font-semibold text-blue-700">
                                     {userInitials}
                                 </AvatarFallback>
                             </Avatar>
-                            <div className="flex-1 min-w-0">
-                                <p className="text-xs font-medium text-gray-900 truncate">
-                                    {auth.user?.name}
-                                </p>
-                                <p className="text-[10px] text-gray-500 truncate">
-                                    {auth.user?.email}
-                                </p>
-                                {!isAdmin && auth.subscription && (
-                                    <p className={cn(
-                                        'text-[10px] truncate mt-0.5',
-                                        subscriptionActive ? 'text-green-600' : 'text-red-500'
-                                    )}>
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-medium text-gray-900">{auth.user?.name}</p>
+                                {!isAdmin && auth.subscription ? (
+                                    <p className={cn('truncate text-[10px]', subscriptionActive ? 'text-gray-500' : 'text-red-500')}>
                                         {subscriptionActive
                                             ? `${t('subscription.expires_at')}: ${formatDate(auth.subscription.expiresAt!)}`
-                                            : t('subscription.status_expired')
-                                        }
+                                            : t('subscription.status_expired')}
                                     </p>
+                                ) : (
+                                    <p className="truncate text-[10px] text-gray-500">{auth.user?.email}</p>
                                 )}
+                            </div>
+                            <div className="flex rounded-md bg-gray-100 p-0.5" title={t('navigation.language')}>
+                                {(['mk', 'en'] as const).map((lang) => (
+                                    <button
+                                        key={lang}
+                                        onClick={() => switchLanguage(lang)}
+                                        className={cn(
+                                            'rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase transition-colors',
+                                            locale === lang ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                                        )}
+                                    >
+                                        {lang}
+                                    </button>
+                                ))}
                             </div>
                             <button
                                 onClick={handleLogout}
-                                className="p-1.5 text-gray-400 hover:text-gray-600 rounded transition-colors"
+                                className="rounded p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
                                 title={t('navigation.logout')}
                             >
-                                <LogOut className="w-4 h-4" />
+                                <LogOut className="h-4 w-4" />
                             </button>
                         </div>
                     </div>
                 </aside>
 
                 {/* Main content */}
-                <div className="lg:ml-[240px] min-h-screen">
+                <div className="lg:ml-[248px] min-h-screen">
                     {/* Mobile header */}
                     <header className="h-14 bg-white border-b border-gray-200 flex items-center px-4 lg:hidden">
                         <button

@@ -72,6 +72,7 @@ interface ExpensesIndexProps {
     month: string;
     tab: string;
     monthlyTotal: number;
+    costCenters?: { id: number; code: string; name: string }[];
 }
 
 const CATEGORY_COLORS = [
@@ -131,6 +132,7 @@ export default function ExpensesIndex({
     month,
     tab,
     monthlyTotal,
+    costCenters = [],
 }: ExpensesIndexProps) {
     const { t } = useTranslation();
     const { isActive } = useSubscription();
@@ -149,6 +151,7 @@ export default function ExpensesIndex({
         amount: '',
         date: '',
         category_id: '',
+        cost_center_id: '',
     });
     const [expenseErrors, setExpenseErrors] = useState<Record<string, string>>({});
     const [expenseLoading, setExpenseLoading] = useState(false);
@@ -189,6 +192,11 @@ export default function ExpensesIndex({
         paid_date: '',
         notes: '',
         items: [] as Array<{ description: string; quantity: string; unit_price: string; tax_rate: string }>,
+        document_type: 'invoice' as 'invoice' | 'credit_note' | 'debit_note',
+        related_incoming_invoice_id: '',
+        vat_regime: 'standard' as 'standard' | 'reverse_charge',
+        reverse_charge_rate: '18',
+        cost_center_id: '',
     });
     const [incomingErrors, setIncomingErrors] = useState<Record<string, string>>({});
     const [incomingLoading, setIncomingLoading] = useState(false);
@@ -225,6 +233,7 @@ export default function ExpensesIndex({
                 amount: String(expense.amount),
                 date: expense.date,
                 category_id: expense.category_id ? String(expense.category_id) : '',
+                cost_center_id: (expense as Expense & { cost_center_id?: number | null }).cost_center_id ? String((expense as Expense & { cost_center_id?: number | null }).cost_center_id) : '',
             });
         } else {
             setEditingExpense(null);
@@ -237,6 +246,7 @@ export default function ExpensesIndex({
                 amount: '',
                 date: defaultDate,
                 category_id: '',
+                cost_center_id: '',
             });
         }
         setExpenseErrors({});
@@ -248,6 +258,7 @@ export default function ExpensesIndex({
         const data = {
             ...expenseForm,
             category_id: expenseForm.category_id || null,
+            cost_center_id: expenseForm.cost_center_id || null,
         };
 
         const url = editingExpense ? `/expenses/${editingExpense.id}` : '/expenses';
@@ -362,12 +373,19 @@ export default function ExpensesIndex({
     const openIncomingDialog = (incoming?: IncomingInvoice) => {
         if (incoming) {
             setEditingIncoming(incoming);
+            const ext = incoming as IncomingInvoice & { document_type?: 'invoice' | 'credit_note' | 'debit_note'; related_incoming_invoice_id?: number | null;
+                vat_regime?: 'standard' | 'reverse_charge'; reverse_charge_rate?: number; cost_center_id?: number | null };
             setIncomingForm({
+                document_type: ext.document_type ?? 'invoice',
+                related_incoming_invoice_id: ext.related_incoming_invoice_id ? String(ext.related_incoming_invoice_id) : '',
+                vat_regime: ext.vat_regime ?? 'standard',
+                reverse_charge_rate: String(ext.reverse_charge_rate ?? 18),
+                cost_center_id: ext.cost_center_id ? String(ext.cost_center_id) : '',
                 kind: ((incoming as IncomingInvoice & { kind?: 'expense' | 'goods' | 'asset' }).kind ?? 'expense'),
                 supplier_name: incoming.supplier_name,
                 client_id: incoming.client_id ? String(incoming.client_id) : '',
                 invoice_number: incoming.invoice_number || '',
-                amount: String(incoming.amount),
+                amount: String(Math.abs(Number(incoming.amount))),
                 currency: incoming.currency,
                 date: incoming.date,
                 due_date: incoming.due_date || '',
@@ -376,7 +394,7 @@ export default function ExpensesIndex({
                 notes: incoming.notes || '',
                 items: incoming.items?.map(item => ({
                     description: item.description,
-                    quantity: String(item.quantity),
+                    quantity: String(Math.abs(Number(item.quantity))),
                     unit_price: String(item.unit_price),
                     tax_rate: String(item.tax_rate),
                 })) || [],
@@ -399,6 +417,11 @@ export default function ExpensesIndex({
                 paid_date: '',
                 notes: '',
                 items: [] as Array<{ description: string; quantity: string; unit_price: string; tax_rate: string }>,
+                document_type: 'invoice',
+                related_incoming_invoice_id: '',
+                vat_regime: 'standard',
+                reverse_charge_rate: '18',
+                cost_center_id: '',
             });
         }
         setIncomingErrors({});
@@ -407,7 +430,7 @@ export default function ExpensesIndex({
 
     const incomingItemsTotal = incomingForm.items.reduce((sum, item) => {
         const subtotal = (parseFloat(item.quantity) || 0) * (parseFloat(item.unit_price) || 0);
-        const tax = subtotal * ((parseFloat(item.tax_rate) || 0) / 100);
+        const tax = incomingForm.vat_regime === 'reverse_charge' ? 0 : subtotal * ((parseFloat(item.tax_rate) || 0) / 100);
         return sum + subtotal + tax;
     }, 0);
 
@@ -449,6 +472,8 @@ export default function ExpensesIndex({
             notes: incomingForm.notes || null,
             invoice_number: incomingForm.invoice_number || null,
             items: hasItems ? incomingForm.items : null,
+            related_incoming_invoice_id: incomingForm.related_incoming_invoice_id || null,
+            cost_center_id: incomingForm.cost_center_id || null,
         };
 
         const url = editingIncoming
@@ -1215,6 +1240,15 @@ export default function ExpensesIndex({
                                 </SelectContent>
                             </Select>
                         </div>
+                        {costCenters.length > 0 && (
+                            <div>
+                                <Label className="mb-2 block">{t('cost_centers.single')}</Label>
+                                <select className="h-10 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={expenseForm.cost_center_id} onChange={(e) => setExpenseForm({ ...expenseForm, cost_center_id: e.target.value })}>
+                                    <option value="">—</option>
+                                    {costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}
+                                </select>
+                            </div>
+                        )}
                     </div>
                     <DialogFooter className="gap-2 sm:gap-0">
                         <Button variant="outline" onClick={() => setExpenseDialogOpen(false)} disabled={expenseLoading}>
@@ -1388,6 +1422,53 @@ export default function ExpensesIndex({
                             </Select>
                             <p className="mt-1 text-xs text-gray-500">{t('books.incoming_kind_hint')}</p>
                         </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <Label className="mb-2 block">{t('documents.document')}</Label>
+                                <select className="h-10 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={incomingForm.document_type}
+                                    onChange={(e) => setIncomingForm({ ...incomingForm, document_type: e.target.value as 'invoice' | 'credit_note' | 'debit_note' })}>
+                                    {(['invoice', 'credit_note', 'debit_note'] as const).map((d) => <option key={d} value={d}>{t(`documents.type_${d}`)}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <Label className="mb-2 block">{t('documents.vat_regime')}</Label>
+                                <select className="h-10 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={incomingForm.vat_regime}
+                                    onChange={(e) => setIncomingForm({ ...incomingForm, vat_regime: e.target.value as 'standard' | 'reverse_charge' })}>
+                                    <option value="standard">{t('documents.regime_standard')}</option>
+                                    <option value="reverse_charge">{t('documents.regime_reverse_in')}</option>
+                                </select>
+                            </div>
+                        </div>
+                        {incomingForm.document_type !== 'invoice' && (
+                            <div>
+                                <Label className="mb-2 block">{t('documents.related_incoming')}</Label>
+                                <select className="h-10 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={incomingForm.related_incoming_invoice_id}
+                                    onChange={(e) => setIncomingForm({ ...incomingForm, related_incoming_invoice_id: e.target.value })}>
+                                    <option value="">—</option>
+                                    {incomingInvoices.filter((i) => i.id !== editingIncoming?.id).map((i) => <option key={i.id} value={i.id}>{i.invoice_number || '—'} · {i.supplier_name}</option>)}
+                                </select>
+                                {incomingForm.document_type === 'credit_note' && <p className="mt-1 text-xs text-gray-500">{t('documents.incoming_credit_hint')}</p>}
+                            </div>
+                        )}
+                        {incomingForm.vat_regime === 'reverse_charge' && (
+                            <div>
+                                <Label className="mb-2 block">{t('documents.reverse_rate')}</Label>
+                                <select className="h-10 w-32 rounded-md border border-gray-200 bg-white px-2 text-sm" value={incomingForm.reverse_charge_rate}
+                                    onChange={(e) => setIncomingForm({ ...incomingForm, reverse_charge_rate: e.target.value })}>
+                                    {['18', '10', '5'].map((r) => <option key={r} value={r}>{r}%</option>)}
+                                </select>
+                                <p className="mt-1 text-xs text-gray-500">{t('documents.reverse_in_hint')}</p>
+                            </div>
+                        )}
+                        {costCenters.length > 0 && (
+                            <div>
+                                <Label className="mb-2 block">{t('cost_centers.single')}</Label>
+                                <select className="h-10 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={incomingForm.cost_center_id} onChange={(e) => setIncomingForm({ ...incomingForm, cost_center_id: e.target.value })}>
+                                    <option value="">—</option>
+                                    {costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}
+                                </select>
+                            </div>
+                        )}
                         <div>
                             <Label className="mb-2 block">{t('expenses.supplier_name')}</Label>
                             <Input

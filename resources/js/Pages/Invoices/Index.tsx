@@ -174,6 +174,16 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, filters 
                                     {t('general.export_csv')}
                                 </a>
                             </Button>
+                            {isActive && (
+                                <>
+                                    <Button variant="outline" asChild>
+                                        <Link href="/advance-invoices/create">{t('documents.new_advance')}</Link>
+                                    </Button>
+                                    <Button variant="outline" asChild>
+                                        <Link href="/invoice-notes/create?type=credit_note">{t('documents.new_credit_note')}</Link>
+                                    </Button>
+                                </>
+                            )}
                             <Button asChild={isActive} disabled={!isActive}>
                                 {isActive ? (
                                     <Link href="/invoices/create" className="flex items-center gap-2">
@@ -330,6 +340,9 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, filters 
                                                     className="text-sm font-medium text-blue-600 hover:text-blue-800"
                                                 >
                                                     {invoice.invoice_number}
+                                                    {(invoice as { document_type?: string }).document_type && (invoice as { document_type?: string }).document_type !== 'invoice' && (
+                                                        <span className="ml-1.5 rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-700">{t(`documents.short_${(invoice as { document_type?: string }).document_type}`)}</span>
+                                                    )}
                                                     {(invoice as { efaktura_status?: string | null }).efaktura_status && (
                                                         <span className="ml-1.5 rounded bg-indigo-50 px-1 text-[10px] font-semibold text-indigo-600" title={t('efaktura.title')}>е</span>
                                                     )}

@@ -19,6 +19,11 @@ use Illuminate\Support\Facades\DB;
  * goods enter at the retail price of their receipt and leave at the running average
  * retail price. The difference between that and what a sale actually brought in is
  * the нивелација of that sale (negative when sold at a discount).
+ *
+ * Фирма што не е ДДВ обврзник (на датумот на документот): ДДВ од добавувачот влегува во
+ * набавната цена (нема претходен данок), а продажната цена нема ДДВ компонента.
+ * Книжно одобрение и сторно со стока се негативни излези: стоката се враќа по цената по
+ * која излегла со основната фактура, а нивелацијата на продажбата се поништува.
  */
 class StockValuationService
 {
@@ -64,6 +69,21 @@ class StockValuationService
 
     /** @var array<int, array<int, object>> id, code, name, unit, price, tax_rate, gross per article */
     private array $articleInfo = [];
+
+    /** @var array<int, ?\App\Models\Agency> */
+    private array $agencies = [];
+
+    /** Is the company a VAT payer on the date (cached per user and day) */
+    public function isPayer(int $userId, string $date): bool
+    {
+        static $cache = [];
+        $this->agencies[$userId] ??= \App\Models\Agency::where('user_id', $userId)->first();
+        if (($this->agencies[$userId]?->vat_status ?? 'payer') === 'payer' && !$this->agencies[$userId]?->vat_registered_from) {
+            return true;
+        }
+
+        return $cache[$userId][$date] ??= \App\Services\Accounting\VatService::isPayerOn($this->agencies[$userId], $date);
+    }
 
     // ─── Event building ────────────────────────────────────────────────
 
@@ -118,8 +138,12 @@ class StockValuationService
             ->leftJoin('clients as sup', 'sup.id', '=', 'gr.supplier_id')
             ->orderBy('gr.date')->orderBy('sm.id')
             ->get(['sm.id', 'sm.article_id', 'sm.quantity', 'sm.cost_price', 'sm.tax_rate', 'sm.retail_price',
-                'gr.id as doc_id', 'gr.receipt_number', 'gr.date', 'gr.type as receipt_type', 'gr.invoice_id', 'gr.dependent_costs', 'gr.notes',
+                'gr.id as doc_id', 'gr.receipt_number', 'gr.date', 'gr.type as receipt_type', 'gr.invoice_id', 'gr.dependent_costs', 'gr.notes', 'gr.incoming_invoice_id',
                 DB::raw('COALESCE(NULLIF(sup.company, ""), sup.name) as supplier_name')]);
+
+        // Влезни фактури без ДДВ (добавувач што не е обврзник): кај не-обврзник нема ДДВ за додавање во набавната цена
+        $noVatInvoices = DB::table('incoming_invoice_items')->whereIn('incoming_invoice_id', $rows->pluck('incoming_invoice_id')->filter()->unique())
+            ->groupBy('incoming_invoice_id')->havingRaw('ABS(SUM(tax_amount)) < 0.005')->pluck('incoming_invoice_id')->flip();
 
         // Зависни трошоци as a share of each receipt's purchase value
         $netByReceipt = [];
@@ -152,6 +176,10 @@ class StockValuationService
             $net = $netByReceipt[$r->doc_id] ?? 0;
             $share = $net > 0 ? (float) $r->dependent_costs / $net : 0;
             $unitCost = round((float) $r->cost_price * (1 + $share), 4);
+            // Не-обврзник: ДДВ на набавката е дел од набавната цена
+            if (!$this->isPayer($userId, $date) && !($r->incoming_invoice_id && $noVatInvoices->has($r->incoming_invoice_id))) {
+                $unitCost = round($unitCost * (1 + (float) $r->tax_rate / 100), 4);
+            }
 
             if ($unitCost > 0) {
                 $this->firstCost[$userId][$r->article_id] ??= $unitCost;
@@ -161,7 +189,7 @@ class StockValuationService
                 'unit_cost' => $unitCost,
                 'cost_given' => true,
                 'tax_rate' => $rate,
-                'retail_unit' => $r->retail_price !== null ? (float) $r->retail_price : $this->grossPrice($userId, $r->article_id),
+                'retail_unit' => $r->retail_price !== null ? (float) $r->retail_price : $this->grossPrice($userId, $r->article_id, $date),
                 'movement_id' => $r->id,
             ]);
         }
@@ -259,11 +287,13 @@ class StockValuationService
             ->where('i.user_id', $userId)
             ->whereNull('i.deleted_at')
             ->where('i.status', '!=', 'cancelled')
+            ->whereNotIn('i.document_type', ['advance', 'debit_note'])
             ->where(fn ($q) => $q->whereNotNull('ii.article_id')->orWhereNotNull('ii.bundle_id'))
             ->orderBy('i.issue_date')->orderBy('i.id')->orderBy('ii.id')
             ->get([
                 'ii.id as line_id', 'ii.article_id', 'ii.bundle_id', 'ii.quantity', 'ii.unit_price', 'ii.discount', 'ii.additional_discount', 'ii.tax_rate',
                 'i.id as doc_id', 'i.invoice_number', 'i.issue_date', 'i.currency', 'i.total as invoice_total', 'c.company', 'c.name as client_name',
+                'i.document_type', 'i.related_invoice_id',
             ]);
 
         foreach ($items as $it) {
@@ -299,6 +329,8 @@ class StockValuationService
                     'sales_no_tax' => $noTax,
                     'sales_tax' => $tax,
                     'line_id' => $it->line_id,
+                    // Негативна количина (книжно одобрение / сторно): стоката се враќа по цената од основната фактура
+                    'return_of' => $qty < 0 && $it->related_invoice_id ? 'invoice:' . $it->related_invoice_id : null,
                 ]);
             }
         }
@@ -367,7 +399,7 @@ class StockValuationService
             if (!isset($salesAttached[$order->id][$m->article_id])) {
                 $salesAttached[$order->id][$m->article_id] = true;
                 $gross = round((float) ($share[$order->id][$m->article_id] ?? 0) * $this->toMkdRate($order->currency, $date), 2);
-                $noTax = round($gross / (1 + self::RETAIL_VAT / 100), 2);
+                $noTax = $this->isPayer($userId, $date) ? round($gross / (1 + self::RETAIL_VAT / 100), 2) : $gross;
                 $extra = ['sales_no_tax' => $noTax, 'sales_tax' => round($gross - $noTax, 2)];
             }
 
@@ -451,8 +483,13 @@ class StockValuationService
         return $out;
     }
 
-    private function grossPrice(int $userId, int $articleId): float
+    /** Продажна цена на артиклот: со ДДВ за обврзник, без ДДВ за не-обврзник на датумот */
+    private function grossPrice(int $userId, int $articleId, ?string $date = null): float
     {
+        if ($date && !$this->isPayer($userId, $date)) {
+            return (float) ($this->articleInfo[$userId][$articleId]->price ?? 0);
+        }
+
         return (float) ($this->articleInfo[$userId][$articleId]->gross ?? 0);
     }
 
@@ -505,11 +542,11 @@ class StockValuationService
             } elseif ($q > 0 && $rv > 0) {
                 $retailUnit = $rv / $q;
             } else {
-                $retailUnit = $this->grossPrice($userId, $a);
+                $retailUnit = $this->grossPrice($userId, $a, $e['date']);
             }
 
             // Taking out the whole remaining stock takes out the whole value — no residual cents
-            $emptiesStock = $e['dir'] === 'out' && abs($q - $e['qty']) < 0.00001;
+            $emptiesStock = $e['dir'] === 'out' && $e['qty'] > 0 && abs($q - $e['qty']) < 0.00001;
 
             if ($e['dir'] === 'in') {
                 $cost = round($e['qty'] * $unit, 2);
@@ -533,7 +570,7 @@ class StockValuationService
             // Испратница (промоции, гратис) and кусок: go out at набавна вредност + ДДВ (the base
             // for ДДВ on free supplies); the gap to their продажна вредност is levelled
             if (in_array($e['doc_type'], ['issue', 'shortage'], true)) {
-                $rate = (float) ($this->articleInfo[$userId][$a]->tax_rate ?? 0);
+                $rate = $this->isPayer($userId, $e['date']) ? (float) ($this->articleInfo[$userId][$a]->tax_rate ?? 0) : 0.0;
                 $e['sales_no_tax'] = $cost;
                 $e['sales_tax'] = round($cost * $rate / 100, 2);
             }

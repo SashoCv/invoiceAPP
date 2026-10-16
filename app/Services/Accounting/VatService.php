@@ -61,8 +61,12 @@ class VatService
             $docs[] = ['date' => StockValuationService::localDate($raw), 'amount' => (float) $o->total_price, 'label' => 'Shopify ' . $o->order_number, 'url' => "/shopify/orders/{$o->id}", 'at' => $raw];
         }
 
-        $manual = $user->dailyFiscalReports()->whereBetween('date', [$from, $to])->get()
-            ->keyBy(fn ($r) => $r->date->toDateString());
+        $reports = $user->dailyFiscalReports()->whereBetween('date', [$from, $to])->get();
+        // Z-извештај на касата е посебен промет; Z-извештај „цел ден“ го заменува прометот на денот
+        foreach ($reports->where('mode', 'register') as $r) {
+            $docs[] = ['date' => $r->date->toDateString(), 'amount' => (float) $r->amount, 'label' => __('vat.doc_fiscal', ['number' => $r->report_number ?: $r->date->format('d.m.Y')]), 'url' => '/trade-ledger'];
+        }
+        $manual = $reports->where('mode', 'day')->keyBy(fn ($r) => $r->date->toDateString());
         if ($manual->isNotEmpty()) {
             $docs = array_values(array_filter($docs, fn ($d) => !$manual->has($d['date'])));
             foreach ($manual as $day => $r) {

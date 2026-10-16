@@ -196,9 +196,12 @@ class PdfController extends Controller
         $articles = $user->articles()->withTrashed()->get(['id', 'code', 'name', 'unit'])->keyBy('id');
 
         $rows = [];
-        foreach (app(\App\Services\StockValuationService::class)->documentEvents($user->id, 'receipt:' . $goodsReceipt->id) as $e) {
+        $valuation = app(\App\Services\StockValuationService::class);
+        // Не-обврзник: ДДВ од добавувачот е веќе во набавната цена, продажната цена е без ДДВ
+        $payer = $valuation->isPayer($user->id, $goodsReceipt->date->toDateString());
+        foreach ($valuation->documentEvents($user->id, 'receipt:' . $goodsReceipt->id) as $e) {
             $a = $articles->get($e['article_id']);
-            $rate = (float) $e['tax_rate'];
+            $rate = $payer ? (float) $e['tax_rate'] : 0.0;
             $retail = $e['retail_value'];
             $rows[] = [
                 'name' => ($a->code ?? '') ? $a->code . ' — ' . $a->name : ($a->name ?? ''),
@@ -228,6 +231,7 @@ class PdfController extends Controller
             'typeLabel' => $typeLabels[$goodsReceipt->type] ?? 'Набавка',
             'rows' => $rows,
             'totals' => $totals,
+            'nonPayer' => !$payer,
         ]);
 
         return response()->file($pdfPath, [

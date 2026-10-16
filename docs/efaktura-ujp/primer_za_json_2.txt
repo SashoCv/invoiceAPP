@@ -1,0 +1,790 @@
+                       Пример JSON за фактура
+{
+    "requestTimestamp": "2026-04-27T11:24:10Z",
+    "document": {
+      "header": {
+         "docStorno": 0,
+         "docType": "100",
+         "docTypeName": "Фактура",
+         "docDate": "2026-04-22",
+         "docTurnoverDate": "2026-04-22",
+         "docNumber": "f52368c0-10a6-4cfd-9",
+         "docId": "13184",
+         "docNotes": null,
+         "docHeader": null,
+         "docFooter": null
+      },
+      "seller": {
+         "sellerCCode": "MK",
+         "sellerCName": "Северна Македонија",
+         "sellerTin": "4030995135699",
+         "sellerForeignTin": null,
+         "sellerVatNumber": "МК4030995135699",
+         "sellerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+         "sellerAddress": {
+            "streetAddress": "ОРЦЕ НИКОЛОВ",
+            "streetNumber": "133/Д3",
+            "postalCode": "1000",
+            "city": "СКОПЈЕ-ЦЕНТАР"
+         },
+         "sellerContact": null,
+         "sellerEmail": null
+      },
+      "buyer": {
+         "buyerCCode": "MK",
+         "buyerCName": "Северна Македонија",
+         "buyerTin": "4030995135699",
+         "buyerForeignTin": null,
+         "buyerVatNumber": "МК4030995135699",
+         "buyerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+         "buyerAddress": {
+            "streetAddress": "ОРЦЕ НИКОЛОВ",
+            "streetNumber": "133/Д3",
+            "postalCode": "1000",
+            "city": "СКОПЈЕ-ЦЕНТАР"
+         },
+         "buyerContact": null,
+ "buyerEmail": null
+},
+"docPayment": {
+   "docPaymentTypeCode": "P11",
+   "docPaymentTypeDesc": "Плаќање со картичка",
+   "docPaymentTypeDueDays": null,
+   "docPaymentTypeDueDate": null,
+   "docPaymentTerms": null,
+   "docPaymentNote": null,
+   "docPaymentInterest": null,
+   "docPaymentDiscount": null,
+   "docCurrency": "MKD",
+   "docCurrencyCode": "MKD",
+   "docCurrencyDate": "2026-04-22",
+   "docCurrencyExchRate": 1
+},
+"docItems": [
+   {
+     "docItemLineNo": 1,
+     "docItemSku": "54321",
+     "docItemSenderCode": "54321",
+     "docItemReceiverCode": null,
+     "docItemDesc": "Opis5432",
+     "docItemMUnit": "kg",
+     "docItemQty": 1,
+     "docItemUnitOriginalPriceWoVat": 95.2381,
+     "docItemUnitDiscountAmount": 0,
+     "docItemUnitPriceWoVat": 95.2381,
+     "docItemUnitVat": 4.7619,
+     "docItemVat": 5,
+     "docItemVatGroup": "DDV-B",
+     "docItemTotalOriginalPriceWoVat": 95.2381,
+     "docItemTotalPriceWoVat": 95.2381,
+     "docItemTotalVat": 4.7619,
+     "docItemTotalPriceWVat": 100,
+     "docItemTaxIndicator": "DDV-B",
+     "docItemDomesticProduct": null
+   }
+],
+"docTotals": {
+   "docNetAmount": 95.24,
+   "docDiscountAmount": 0,
+   "docNetAmountDisc": 95.24,
+   "docVatAmount": 4.76,
+   "docGrossAmount": 100,
+   "docGrossAmountR": 100,
+   "docAvansDate": null,
+   "docAvansDesc": null,
+   "docAvansAmount": 0,
+   "docFinalAmount": 100
+        },
+        "vatTotals": [
+           {
+             "vatTaxIndicator": "DDV-B",
+             "vatTaxIndicatorNote": "",
+             "vatCode": "DDV-B",
+             "vatPercent": 5,
+             "vatTaxableAmount": 95.24,
+             "vatAmount": 4.76,
+             "vatTotalAmount": 100
+           }
+        ]
+    }
+}
+
+
+
+
+                             Пример со повеќе ставки
+{
+    "requestTimestamp": "2026-04-27T11:24:10Z",
+    "document": {
+      "header": {
+         "docStorno": 0,
+         "docType": "100",
+         "docTypeName": "Фактура",
+         "docDate": "2026-04-28",
+         "docDeliveryDate": null,
+         "docDelivery": null,
+         "docTurnoverDate": "2026-04-28",
+         "docPeriodStartDate": null,
+         "docPeriodEndDate": null,
+         "docNumber": "03ccfe89-a1dd-4f06-8",
+         "docId": "112808",
+         "docNotes": null,
+         "docHeader": null,
+         "docFooter": null
+      },
+      "docReferences": [],
+      "seller": {
+         "sellerCCode": "MK",
+         "sellerCName": "Северна Македонија",
+         "sellerTin": "4030995135699",
+         "sellerForeignTin": null,
+         "sellerVatNumber": "МК4030995135699",
+         "sellerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+         "sellerAddress": {
+           "streetAddress": "ОРЦЕ НИКОЛОВ",
+           "streetNumber": "133/Д3",
+   "postalCode": "1000",
+   "city": "СКОПЈЕ-ЦЕНТАР"
+ },
+ "sellerContact": null,
+ "sellerEmail": null
+},
+"buyer": {
+   "buyerCCode": "MK",
+   "buyerCName": "Северна Македонија",
+   "buyerTin": "4030995135699",
+   "buyerForeignTin": null,
+   "buyerVatNumber": "МК4030995135699",
+   "buyerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+   "buyerAddress": {
+      "streetAddress": "ОРЦЕ НИКОЛОВ",
+      "streetNumber": "133/Д3",
+      "postalCode": "1000",
+      "city": "СКОПЈЕ-ЦЕНТАР"
+   },
+   "buyerContact": null,
+   "buyerEmail": null
+},
+"docItems": [
+   {
+      "docItemLineNo": 1,
+      "docItemSku": "54321",
+      "docItemSenderCode": "54321",
+      "docItemReceiverCode": null,
+      "docItemDesc": "Opis5432",
+      "docItemMUnit": "kg",
+      "docItemQty": 1,
+      "docItemUnitOriginalPriceWoVat": 100,
+      "docItemUnitDiscountAmount": 0,
+      "docItemUnitPriceWoVat": 100,
+      "docItemUnitVat": 5,
+      "docItemVat": 5,
+      "docItemVatGroup": "DDV-B",
+      "docItemTotalOriginalPriceWoVat": 100,
+      "docItemTotalPriceWoVat": 100,
+      "docItemTotalVat": 5,
+      "docItemTotalPriceWVat": 105,
+      "docItemTaxIndicator": "DDV-B",
+      "docItemDomesticProduct": null
+   },
+   {
+      "docItemLineNo": 2,
+      "docItemSku": "708090",
+      "docItemSenderCode": "70809",
+      "docItemDesc": "Opis 708090",
+      "docItemMUnit": "parce",
+     "docItemQty": 1,
+     "docItemUnitOriginalPriceWoVat": 1694.9153,
+     "docItemUnitDiscountAmount": 0,
+     "docItemUnitPriceWoVat": 1694.9153,
+     "docItemUnitVat": 305.0848,
+     "docItemVat": 18,
+     "docItemVatGroup": "DDV-A",
+     "docItemTotalOriginalPriceWoVat": 1694.9153,
+     "docItemTotalPriceWoVat": 1694.9153,
+     "docItemTotalVat": 305.0848,
+     "docItemTotalPriceWVat": 2000.0001,
+     "docItemTaxIndicator": "DDV-A",
+     "docItemDomesticProduct": null
+},
+{
+     "docItemLineNo": 3,
+     "docItemSku": "Opis12345",
+     "docItemSenderCode": "Opis1",
+     "docItemReceiverCode": null,
+     "docItemDesc": "12345",
+     "docItemMUnit": "parce",
+     "docItemQty": 1,
+     "docItemUnitOriginalPriceWoVat": 1111,
+     "docItemUnitDiscountAmount": 0,
+     "docItemUnitPriceWoVat": 1111,
+     "docItemUnitVat": 111.1,
+     "docItemVat": 10,
+     "docItemVatGroup": "DDV-V",
+     "docItemTotalOriginalPriceWoVat": 1111,
+     "docItemTotalPriceWoVat": 1111,
+     "docItemTotalVat": 111.1,
+     "docItemTotalPriceWVat": 1222.1,
+     "docItemTaxIndicator": "DDV-V",
+     "docItemDomesticProduct": null
+},
+{
+     "docItemLineNo": 4,
+     "docItemSku": "123456",
+     "docItemSenderCode": "12345",
+     "docItemReceiverCode": null,
+     "docItemDesc": "Opis123456",
+     "docItemMUnit": "par.",
+     "docItemQty": 1,
+     "docItemUnitOriginalPriceWoVat": 90,
+     "docItemUnitDiscountAmount": 0,
+     "docItemUnitPriceWoVat": 90,
+     "docItemUnitVat": 0,
+     "docItemVat": 0,
+     "docItemVatGroup": "DDV-G",
+     "docItemTotalOriginalPriceWoVat": 90,
+     "docItemTotalPriceWoVat": 90,
+     "docItemTotalVat": 0,
+     "docItemTotalPriceWVat": 90,
+     "docItemTaxIndicator": "DDV-G",
+     "docItemDomesticProduct": null
+ }
+],
+"docTotals": {
+   "docNetAmount": 2995.92,
+   "docDiscountAmount": 0,
+   "docNetAmountDisc": 2995.92,
+   "docVatAmount": 421.18,
+   "docGrossAmount": 3417.1,
+   "docGrossAmountR": 3417,
+   "docFinalAmount": 3417
+},
+"vatTotals": [
+   {
+      "vatTaxIndicator": "DDV-B",
+      "vatTaxIndicatorNote": "",
+      "vatCode": "DDV-B",
+      "vatPercent": 5,
+      "vatTaxableAmount": 100,
+      "vatAmount": 5,
+      "vatTotalAmount": 105
+   },
+   {
+      "vatTaxIndicator": "DDV-A",
+      "vatTaxIndicatorNote": "",
+      "vatCode": "DDV-A",
+      "vatPercent": 18,
+      "vatTaxableAmount": 1694.92,
+      "vatAmount": 305.08,
+      "vatTotalAmount": 2000
+   },
+   {
+      "vatTaxIndicator": "DDV-V",
+      "vatTaxIndicatorNote": "",
+      "vatCode": "DDV-V",
+      "vatPercent": 10,
+      "vatTaxableAmount": 1111,
+      "vatAmount": 111.1,
+      "vatTotalAmount": 1222.1
+   },
+   {
+      "vatTaxIndicator": "DDV-G",
+      "vatTaxIndicatorNote": "не е ДДВ обврзник",
+      "vatCode": "DDV-G",
+      "vatPercent": 0,
+      "vatTaxableAmount": 90,
+           "vatAmount": 0,
+           "vatTotalAmount": 90
+           }
+        ],
+        "docPayment": {
+           "docPaymentTypeCode": "P11",
+           "docPaymentTypeDesc": "Плаќање со картичка",
+           "docPaymentTypeDueDays": null,
+           "docPaymentTypeDueDate": null,
+           "docPaymentTerms": null,
+           "docPaymentNote": null,
+           "docPaymentInterest": null,
+           "docPaymentDiscount": null,
+           "docCurrency": "MKD",
+           "docCurrencyCode": "MKD",
+           "docCurrencyDate": "2026-04-22",
+           "docCurrencyExchRate": 1
+        }
+    }
+}
+
+
+
+
+                                  Пример со член 32
+
+{
+    "requestTimestamp": "2026-04-27T11:24:10Z",
+    "document": {
+      "header": {
+         "docStorno": 0,
+         "docType": "100",
+         "docTypeName": "Фактура",
+         "docDate": "2026-04-22",
+         "docDeliveryDate": null,
+         "docDelivery": null,
+         "docTurnoverDate": "2026-04-22",
+         "docNumber": "f52368c0-10a6-4cfd-9",
+         "docId": "13184",
+         "docNotes": null,
+         "docHeader": null,
+         "docFooter": null
+      },
+      "seller": {
+         "sellerCCode": "MK",
+         "sellerCName": "Северна Македонија",
+         "sellerTin": "4030995135699",
+         "sellerForeignTin": null,
+         "sellerVatNumber": "МК4030995135699",
+ "sellerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+ "sellerAddress": {
+    "streetAddress": "ОРЦЕ НИКОЛОВ",
+    "streetNumber": "133/Д3",
+    "postalCode": "1000",
+    "city": "СКОПЈЕ-ЦЕНТАР"
+ },
+ "sellerContact": null,
+ "sellerEmail": null
+},
+"buyer": {
+   "buyerCCode": "MK",
+   "buyerCName": "Северна Македонија",
+   "buyerTin": "4030995135699",
+   "buyerForeignTin": null,
+   "buyerVatNumber": "МК4030995135699",
+   "buyerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+   "buyerAddress": {
+      "streetAddress": "ОРЦЕ НИКОЛОВ",
+      "streetNumber": "133/Д3",
+      "postalCode": "1000",
+      "city": "СКОПЈЕ-ЦЕНТАР"
+   },
+   "buyerContact": null,
+   "buyerEmail": null
+},
+"docPayment": {
+   "docPaymentTypeCode": "P11",
+   "docPaymentTypeDesc": "Плаќање со картичка",
+   "docPaymentTypeDueDays": null,
+   "docPaymentTypeDueDate": null,
+   "docPaymentTerms": null,
+   "docPaymentNote": null,
+   "docPaymentInterest": null,
+   "docPaymentDiscount": null,
+   "docCurrency": "MKD",
+   "docCurrencyCode": "MKD",
+   "docCurrencyDate": "2026-04-22",
+   "docCurrencyExchRate": 1
+},
+"docItems": [
+   {
+      "docItemLineNo": 1,
+      "docItemSenderCode": "1234",
+      "docItemDesc": "Артикл за тест",
+      "docItemMUnit": "бр.",
+      "docItemQty": 2,
+      "docItemUnitOriginalPriceWoVat": 1694.9153,
+      "docItemUnitDiscountAmount": 169.4915,
+      "docItemUnitPriceWoVat": 1525.4237,
+             "docItemUnitVat": 0,
+             "docItemVat": 18,
+             "docItemVatGroup": "DDV-A",
+             "docItemTotalOriginalPriceWoVat": 3389.8305,
+             "docItemTotalPriceWoVat": 3050.8475,
+             "docItemTotalVat": 0,
+             "docItemTotalPriceWVat": 3050.8476,
+             "docItemTaxIndicator": "DDV-11-A",
+             "docItemDomesticProduct": "MP"
+         }
+        ],
+        "docTotals": {
+           "docNetAmount": 3389.83,
+           "docDiscountAmount": 338.98,
+           "docNetAmountDisc": 3050.85,
+           "docVatAmount": 0,
+           "docGrossAmount": 3050.85,
+           "docGrossAmountR": 3051,
+           "docAvansAmount": 0,
+           "docFinalAmount": 3051
+        },
+        "vatTotals": [
+           {
+             "vatTaxIndicator": "DDV-11-A",
+             "vatTaxIndicatorNote": "",
+             "vatCode": "DDV-A",
+             "vatPercent": 18,
+             "vatTaxableAmount": 3050.85,
+             "vatAmount": 549.15,
+             "vatTotalAmount": 3600
+           }
+        ]
+    }
+}
+
+
+
+
+                        Пример за ослободен од данок
+
+{
+    "requestTimestamp": "2026-04-27T11:24:10Z",
+    "document": {
+      "header": {
+        "docStorno": 0,
+        "docType": "100",
+        "docTypeName": "Фактура",
+        "docDate": "2026-04-22",
+        "docDeliveryDate": null,
+ "docDelivery": null,
+ "docTurnoverDate": "2026-04-22",
+ "docNumber": "f52368c0-10a6-4cfd-9",
+ "docId": "13184",
+ "docNotes": null,
+ "docHeader": null,
+ "docFooter": null
+},
+"seller": {
+   "sellerCCode": "MK",
+   "sellerCName": "Северна Македонија",
+   "sellerTin": "4030995135699",
+   "sellerForeignTin": null,
+   "sellerVatNumber": "МК4030995135699",
+   "sellerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+   "sellerAddress": {
+      "streetAddress": "ОРЦЕ НИКОЛОВ",
+      "streetNumber": "133/Д3",
+      "postalCode": "1000",
+      "city": "СКОПЈЕ-ЦЕНТАР"
+   },
+   "sellerContact": null,
+   "sellerEmail": null
+},
+"buyer": {
+   "buyerCCode": "MK",
+   "buyerCName": "Северна Македонија",
+   "buyerTin": "4030995135699",
+   "buyerForeignTin": null,
+   "buyerVatNumber": "МК4030995135699",
+   "buyerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+   "buyerAddress": {
+      "streetAddress": "ОРЦЕ НИКОЛОВ",
+      "streetNumber": "133/Д3",
+      "postalCode": "1000",
+      "city": "СКОПЈЕ-ЦЕНТАР"
+   },
+   "buyerContact": null,
+   "buyerEmail": null
+},
+"docPayment": {
+   "docPaymentTypeCode": "P11",
+   "docPaymentTypeDesc": "Плаќање со картичка",
+   "docPaymentTypeDueDays": null,
+   "docPaymentTypeDueDate": null,
+   "docPaymentTerms": null,
+   "docPaymentNote": null,
+   "docPaymentInterest": null,
+   "docPaymentDiscount": null,
+   "docCurrency": "MKD",
+         "docCurrencyCode": "MKD",
+         "docCurrencyDate": "2026-04-22",
+         "docCurrencyExchRate": 1
+        },
+        "docItems": [
+           {
+             "docItemLineNo": 1,
+             "docItemSenderCode": "1234",
+             "docItemDesc": "Артикл за тест",
+             "docItemMUnit": "бр.",
+             "docItemQty": 2,
+             "docItemUnitOriginalPriceWoVat": 1694.9153,
+             "docItemUnitDiscountAmount": 169.4915,
+             "docItemUnitPriceWoVat": 1525.4237,
+             "docItemUnitVat": 0,
+             "docItemVat": 0,
+             "docItemVatGroup": "DDV-G",
+             "docItemTotalOriginalPriceWoVat": 3389.8305,
+             "docItemTotalPriceWoVat": 3050.8475,
+             "docItemTotalVat": 0,
+             "docItemTotalPriceWVat": 3050.8476,
+             "docItemTaxIndicator": "DDV-9",
+             "docItemDomesticProduct": "MP"
+           }
+        ],
+        "docTotals": {
+           "docNetAmount": 3389.83,
+           "docDiscountAmount": 338.98,
+           "docNetAmountDisc": 3050.85,
+           "docVatAmount": 0,
+           "docGrossAmount": 3050.85,
+           "docGrossAmountR": 3051,
+           "docAvansAmount": 0,
+           "docFinalAmount": 3051
+        },
+        "vatTotals": [
+           {
+             "vatTaxIndicator": "DDV-9",
+             "vatTaxIndicatorNote": "",
+             "vatCode": "DDV-G",
+             "vatPercent": 0,
+             "vatTaxableAmount": 3050.85,
+             "vatAmount": 0,
+             "vatTotalAmount": 3050.85
+           }
+        ]
+    }
+}
+                             Пример за сторно
+
+Прва фактура
+
+{
+    "requestTimestamp": "2026-04-28T14:54:10Z",
+    "document": {
+      "header": {
+         "docStorno": 0,
+         "docType": "100",
+         "docTypeName": "Фактура",
+         "docDate": "2026-04-22",
+         "docDeliveryDate": null,
+         "docDelivery": null,
+         "docTurnoverDate": "2026-04-22",
+         "docPeriodStartDate": null,
+         "docPeriodEndDate": null,
+         "docNumber": "f52368c0-10a6-4cfd-9",
+         "docId": "1318",
+         "docNotes": null,
+         "docHeader": null,
+         "docFooter": null
+      },
+      "seller": {
+         "sellerCCode": "MK",
+         "sellerCName": "Северна Македонија",
+         "sellerTin": "4030995135699",
+         "sellerForeignTin": null,
+         "sellerVatNumber": "МК4030995135699",
+         "sellerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+         "sellerAddress": {
+            "streetAddress": "ОРЦЕ НИКОЛОВ",
+            "streetNumber": "133/Д3",
+            "postalCode": "1000",
+            "city": "СКОПЈЕ-ЦЕНТАР"
+         },
+         "sellerContact": null,
+         "sellerEmail": null
+      },
+      "buyer": {
+         "buyerCCode": "MK",
+         "buyerCName": "Северна Македонија",
+         "buyerTin": "4030995135699",
+         "buyerForeignTin": null,
+         "buyerVatNumber": "МК4030995135699",
+         "buyerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+         "buyerAddress": {
+            "streetAddress": "ОРЦЕ НИКОЛОВ",
+   "streetNumber": "133/Д3",
+   "postalCode": "1000",
+   "city": "СКОПЈЕ-ЦЕНТАР"
+ },
+ "buyerContact": null,
+ "buyerEmail": null
+},
+"docPayment": {
+   "docPaymentTypeCode": "P11",
+   "docPaymentTypeDesc": "Плаќање со картичка",
+   "docPaymentTypeDueDays": null,
+   "docPaymentTypeDueDate": null,
+   "docPaymentTerms": null,
+   "docPaymentNote": null,
+   "docPaymentInterest": null,
+   "docPaymentDiscount": null,
+   "docCurrency": "MKD",
+   "docCurrencyCode": "MKD",
+   "docCurrencyDate": "2026-04-22",
+   "docCurrencyExchRate": 1
+},
+"docItems": [
+   {
+     "docItemLineNo": 1,
+     "docItemSku": "54321",
+     "docItemSenderCode": "54321",
+     "docItemReceiverCode": null,
+     "docItemDesc": "Opis5432",
+     "docItemMUnit": "kg",
+     "docItemQty": 1,
+     "docItemUnitOriginalPriceWoVat": 95.2381,
+     "docItemUnitDiscountAmount": 0,
+     "docItemUnitPriceWoVat": 95.2381,
+     "docItemUnitVat": 4.7619,
+     "docItemVat": 5,
+     "docItemVatGroup": "DDV-B",
+     "docItemTotalOriginalPriceWoVat": 95.2381,
+     "docItemTotalPriceWoVat": 95.2381,
+     "docItemTotalVat": 4.7619,
+     "docItemTotalPriceWVat": 100,
+     "docItemTaxIndicator": "DDV-B",
+     "docItemDomesticProduct": null
+   }
+],
+"docTotals": {
+   "docNetAmount": 95.24,
+   "docDiscountAmount": 0,
+   "docNetAmountDisc": 95.24,
+   "docVatAmount": 4.76,
+   "docGrossAmount": 100,
+         "docGrossAmountR": 100,
+         "docAvansDate": null,
+         "docAvansDesc": null,
+         "docAvansAmount": 0,
+         "docFinalAmount": 100
+        },
+        "vatTotals": [
+           {
+             "vatTaxIndicator": "DDV-B",
+             "vatTaxIndicatorNote": "",
+             "vatCode": "DDV-B",
+             "vatPercent": 5,
+             "vatTaxableAmount": 95.24,
+             "vatAmount": 4.76,
+             "vatTotalAmount": 100
+           }
+        ]
+    }
+}
+
+
+
+Сторно на првата
+
+{
+    "requestTimestamp": "2026-04-28T15:05:10Z",
+    "document": {
+      "header": {
+         "docType": "100",
+         "docTypeName": "Фактура",
+         "docDate": "2026-04-22",
+         "docDeliveryDate": null,
+         "docDelivery": null,
+         "docTurnoverDate": "2026-04-22",
+         "docPeriodStartDate": null,
+         "docPeriodEndDate": null,
+         "docNumber": "f52368c0-10a6-4cfd-9",
+         "docId": "1311",
+         "docNotes": null,
+         "docHeader": null,
+         "docFooter": null,
+         "docStorno": 1
+      },
+      "docReferences": [
+         {
+           "docTypeRef": "SYS",
+           "docNameRef": "Од систем",
+           "docDateRef": "2025-12-11",
+           "docNumberRef": "019dd423-bef7-73b7-abe6-f69721682406"
+         }
+],
+"seller": {
+   "sellerCCode": "MK",
+   "sellerCName": "Северна Македонија",
+   "sellerTin": "4030995135699",
+   "sellerVatNumber": "МК4030995135699",
+   "sellerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+   "sellerAddress": {
+      "streetAddress": "ОРЦЕ НИКОЛОВ",
+      "streetNumber": "133/Д3",
+      "postalCode": "1000",
+      "city": "СКОПЈЕ-ЦЕНТАР"
+   },
+   "sellerSubsidiaryAddress": "Адреса за тестирање1, ",
+   "sellerContact": "02/3133-122",
+   "sellerEmail": "daniel.rikaloski@accent.mk"
+},
+"buyer": {
+   "buyerCCode": "MK",
+   "buyerCName": "Северна Македонија",
+   "buyerTin": "4030995135699",
+   "buyerVatNumber": "МК4030995135699",
+   "buyerName": "АКЦЕНТ Д.О.О.Е.Л. ЕКСПОРТ-ИМПОРТ СКОПЈЕ",
+   "buyerAddress": {
+      "streetAddress": "ОРЦЕ НИКОЛОВ",
+      "streetNumber": "133/Д3",
+      "postalCode": "1000",
+      "city": "СКОПЈЕ-ЦЕНТАР"
+   },
+   "buyerSubsidiaryAddress": "ОРЦЕ НИКОЛОВ 133/Д3, Скопје",
+   "buyerContact": "02/3133-122",
+   "buyerEmail": "daniel.rikaloski@accent.mk"
+},
+"docItems": [
+   {
+      "docItemLineNo": 1,
+      "docItemSku": "54321",
+      "docItemSenderCode": "54321",
+      "docItemReceiverCode": null,
+      "docItemDesc": "Opis5432",
+      "docItemMUnit": "kg",
+      "docItemQty": -1,
+      "docItemUnitOriginalPriceWoVat": 95.2381,
+      "docItemUnitDiscountAmount": 0,
+      "docItemUnitPriceWoVat": 95.2381,
+      "docItemUnitVat": 4.7619,
+      "docItemVat": 5,
+      "docItemVatGroup": "DDV-B",
+      "docItemTotalOriginalPriceWoVat": -95.2381,
+      "docItemTotalPriceWoVat": -95.2381,
+        "docItemTotalVat": -4.7619,
+        "docItemTotalPriceWVat": -100,
+        "docItemTaxIndicator": "DDV-B",
+        "docItemDomesticProduct": null
+        }
+     ],
+     "docTotals": {
+        "docNetAmount": -95.24,
+        "docDiscountAmount": 0,
+        "docNetAmountDisc": -95.24,
+        "docVatAmount": -4.76,
+        "docGrossAmount": -100,
+        "docGrossAmountR": -100,
+        "docAvansDate": null,
+        "docAvansDesc": null,
+        "docAvansAmount": 0,
+        "docFinalAmount": -100
+     },
+     "vatTotals": [
+        {
+          "vatTaxIndicator": "DDV-B",
+          "vatTaxIndicatorNote": "",
+          "vatCode": "DDV-B",
+          "vatPercent": 5,
+          "vatTaxableAmount": -95.24,
+          "vatAmount": -4.76,
+          "vatTotalAmount": -100
+        }
+     ],
+     "docPayment": {
+        "docPaymentTypeCode": "P11",
+        "docPaymentTypeDesc": "Плаќање со картичка",
+        "docPaymentTypeDueDays": null,
+        "docPaymentTypeDueDate": null,
+        "docPaymentTerms": null,
+        "docPaymentNote": null,
+        "docPaymentInterest": null,
+        "docPaymentDiscount": null,
+        "docCurrency": "MKD",
+        "docCurrencyCode": "MKD",
+        "docCurrencyDate": "2026-04-22",
+        "docCurrencyExchRate": 1
+     }
+    },
+    "voidReason": {
+       "voidCode": "S-1",
+       "voidReason": "Погрешен купувач",
+       "voidComment": "test"
+    }
+}
+

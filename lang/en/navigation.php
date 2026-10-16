@@ -48,4 +48,10 @@ return [
     'shopify_orders' => 'Orders',
     'shopify_pending' => 'Pending Shipment',
     'shopify_payment_check' => 'Payment check',
+    'section_sales' => 'Sales',
+    'section_ecommerce' => 'E-commerce',
+    'section_money' => 'Bank & expenses',
+    'section_reports' => 'Reports',
+    'search' => 'Search the menu…',
+    'no_results' => 'No such menu.',
 ];

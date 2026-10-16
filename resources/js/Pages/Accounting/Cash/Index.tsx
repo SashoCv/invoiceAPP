@@ -29,8 +29,8 @@ interface Props {
     openIncoming: Doc[];
 }
 
-const CATS_IN = ['sales', 'bank_withdrawal', 'other'];
-const CATS_OUT = ['bank_deposit', 'expense', 'advance', 'salary', 'other'];
+const CATS_IN = ['sales', 'bank_withdrawal', 'advance', 'owner', 'other'];
+const CATS_OUT = ['bank_deposit', 'expense', 'advance', 'travel', 'salary', 'owner', 'other'];
 const today = () => new Date().toISOString().slice(0, 10);
 
 export default function CashIndex({ filters, opening, closing, entries, cashMax, daysOverMax, limits, monthOut, partners, openInvoices, openIncoming }: Props) {

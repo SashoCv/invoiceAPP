@@ -22,6 +22,7 @@ class Offer extends Model
         'title',
         'content',
         'currency',
+        'language',
         'issue_date',
         'valid_until',
         'status',

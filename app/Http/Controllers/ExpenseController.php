@@ -108,6 +108,7 @@ class ExpenseController extends Controller implements HasMiddleware
             ->get(['id', 'name', 'company']);
 
         return Inertia::render('Expenses/Index', [
+            'costCenters' => \App\Models\CostCenter::where('user_id', $request->user()->id)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'expenses' => $expenses,
             'recurringExpenses' => $recurringExpenses,
             'categories' => $categories,
@@ -135,7 +136,9 @@ class ExpenseController extends Controller implements HasMiddleware
             'amount' => ['required', 'numeric', 'min:0.01'],
             'date' => ['required', 'date'],
             'category_id' => ['nullable', 'exists:expense_categories,id'],
+            'cost_center_id' => ['nullable', 'integer'],
         ]);
+        $validated['cost_center_id'] = $this->costCenterId($request, $validated['cost_center_id'] ?? null);
 
         $request->user()->expenses()->create($validated);
 
@@ -155,7 +158,9 @@ class ExpenseController extends Controller implements HasMiddleware
             'amount' => ['required', 'numeric', 'min:0.01'],
             'date' => ['required', 'date'],
             'category_id' => ['nullable', 'exists:expense_categories,id'],
+            'cost_center_id' => ['nullable', 'integer'],
         ]);
+        $validated['cost_center_id'] = $this->costCenterId($request, $validated['cost_center_id'] ?? null);
 
         $expense->update($validated);
 
@@ -347,7 +352,13 @@ class ExpenseController extends Controller implements HasMiddleware
             'items.*.quantity' => ['required_with:items', 'integer', 'min:1'],
             'items.*.unit_price' => ['required_with:items', 'numeric'],
             'items.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'document_type' => ['nullable', 'in:invoice,credit_note,debit_note'],
+            'related_incoming_invoice_id' => ['nullable', 'integer'],
+            'vat_regime' => ['nullable', 'in:standard,reverse_charge'],
+            'reverse_charge_rate' => ['nullable', 'numeric', 'in:5,10,18'],
+            'cost_center_id' => ['nullable', 'integer'],
         ]);
+        $validated = $this->incomingDocument($request, $validated);
 
         $invoice = $request->user()->incomingInvoices()->create($validated);
 
@@ -355,7 +366,7 @@ class ExpenseController extends Controller implements HasMiddleware
             foreach ($validated['items'] as $item) {
                 $invoice->items()->create($item);
             }
-            $amount = $invoice->items()->sum('total');
+            $amount = (float) $invoice->items()->sum('total');
             if ($invoice->currency === 'MKD') {
                 $amount = round($amount);
             }
@@ -391,7 +402,13 @@ class ExpenseController extends Controller implements HasMiddleware
             'items.*.quantity' => ['required_with:items', 'integer', 'min:1'],
             'items.*.unit_price' => ['required_with:items', 'numeric'],
             'items.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'document_type' => ['nullable', 'in:invoice,credit_note,debit_note'],
+            'related_incoming_invoice_id' => ['nullable', 'integer'],
+            'vat_regime' => ['nullable', 'in:standard,reverse_charge'],
+            'reverse_charge_rate' => ['nullable', 'numeric', 'in:5,10,18'],
+            'cost_center_id' => ['nullable', 'integer'],
         ]);
+        $validated = $this->incomingDocument($request, $validated);
 
         $incomingInvoice->update($validated);
 
@@ -400,7 +417,7 @@ class ExpenseController extends Controller implements HasMiddleware
             foreach ($validated['items'] as $item) {
                 $incomingInvoice->items()->create($item);
             }
-            $amount = $incomingInvoice->items()->sum('total');
+            $amount = (float) $incomingInvoice->items()->sum('total');
             if ($incomingInvoice->currency === 'MKD') {
                 $amount = round($amount);
             }
@@ -439,5 +456,38 @@ class ExpenseController extends Controller implements HasMiddleware
 
         return redirect()->route('expenses.index', ['month' => $month, 'tab' => 'incoming'])
             ->with('success', __('toast.incoming_invoice_updated'));
+    }
+
+    /**
+     * Влезен документ: книжно одобрение од добавувачот ги намалува обврската и претходниот ДДВ
+     * (износот и количините се чуваат со негативен знак); пренесена обврска (чл. 32-а) — без ДДВ на
+     * фактурата, ДДВ го пресметува примателот по избраната стапка.
+     */
+    private function incomingDocument(Request $request, array $v): array
+    {
+        $v['document_type'] = $v['document_type'] ?? 'invoice';
+        $v['vat_regime'] = $v['vat_regime'] ?? 'standard';
+        $v['reverse_charge_rate'] = (float) ($v['reverse_charge_rate'] ?? 18);
+        $v['cost_center_id'] = $this->costCenterId($request, $v['cost_center_id'] ?? null);
+        $v['related_incoming_invoice_id'] = !empty($v['related_incoming_invoice_id'])
+            && $request->user()->incomingInvoices()->whereKey($v['related_incoming_invoice_id'])->exists() ? (int) $v['related_incoming_invoice_id'] : null;
+        if ($v['vat_regime'] === 'reverse_charge' && !empty($v['items'])) {
+            $v['items'] = array_map(fn ($i) => ['tax_rate' => 0] + $i, $v['items']);
+        }
+        if ($v['document_type'] === 'credit_note') {
+            if (isset($v['amount'])) {
+                $v['amount'] = -abs((float) $v['amount']);
+            }
+            if (!empty($v['items'])) {
+                $v['items'] = array_map(fn ($i) => ['quantity' => -abs((float) $i['quantity'])] + $i, $v['items']);
+            }
+        }
+
+        return $v;
+    }
+
+    private function costCenterId(Request $request, $id): ?int
+    {
+        return $id && \App\Models\CostCenter::where('user_id', $request->user()->id)->whereKey($id)->exists() ? (int) $id : null;
     }
 }

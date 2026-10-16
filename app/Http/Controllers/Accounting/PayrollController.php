@@ -41,6 +41,7 @@ class PayrollController extends Controller
             'employees' => \App\Models\Employee::where('user_id', $user->id)->orderBy('name')->get(),
             'runs' => \App\Models\PayrollRun::where('user_id', $user->id)->withCount('items')->orderByDesc('period')->get(),
             'rates' => \App\Models\PayrollRate::forYear(now()->year),
+            'costCenters' => \App\Models\CostCenter::where('user_id', $user->id)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
         ]);
     }
 
@@ -184,6 +185,7 @@ class PayrollController extends Controller
             'bank_account' => ['nullable', 'string', 'max:50'],
             'bank_name' => ['nullable', 'string', 'max:255'],
             'personal_allowance' => ['boolean'],
+            'cost_center_id' => ['nullable', \Illuminate\Validation\Rule::exists('cost_centers', 'id')->where('user_id', $request->user()->id)],
         ]);
     }
 

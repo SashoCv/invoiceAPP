@@ -27,7 +27,7 @@ import { formatNumber, formatDate } from '@/lib/utils';
 import { Download, Plus, Pencil, Trash2, BookText } from 'lucide-react';
 
 interface LedgerRow {
-    type: 'carryover' | 'opening' | 'receipt' | 'surplus' | 'return' | 'issue' | 'shortage' | 'writeoff' | 'invoice' | 'shopify' | 'leveling' | 'fiscal';
+    type: 'carryover' | 'opening' | 'receipt' | 'surplus' | 'return' | 'issue' | 'shortage' | 'writeoff' | 'invoice' | 'shopify' | 'register' | 'leveling' | 'fiscal';
     row_no: number;
     date_iso: string;
     booking_date: string;
@@ -50,15 +50,33 @@ interface Totals {
 interface FiscalReport {
     id: number;
     date: string;
+    mode: 'register' | 'day';
     report_number: string | null;
+    fiscal_device: string | null;
     amount: number;
+    gross_18: number;
+    gross_10: number;
+    gross_5: number;
+    gross_0: number;
+    cash: number;
+    card: number;
+    other: number;
+    receipts: number | null;
+    cost_center_id: number | null;
     notes: string | null;
 }
+
+const RATES = ['18', '10', '5', '0'] as const;
+const emptyReport = (date: string) => ({
+    date, mode: 'register', report_number: '', fiscal_device: '', amount: '', gross_18: '', gross_10: '', gross_5: '', gross_0: '',
+    cash: '', card: '', other: '', receipts: '', cost_center_id: '', notes: '',
+});
 
 interface Props {
     rows: LedgerRow[];
     periodTotals: Totals;
     reports: FiscalReport[];
+    costCenters: { id: number; code: string; name: string }[];
     filters: {
         date_from: string;
         date_to: string;
@@ -67,7 +85,7 @@ interface Props {
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
-export default function TradeLedgerIndex({ rows, periodTotals, reports, filters }: Props) {
+export default function TradeLedgerIndex({ rows, periodTotals, reports, costCenters, filters }: Props) {
     const { t } = useTranslation();
 
     const [dateFrom, setDateFrom] = useState(filters.date_from);
@@ -106,26 +124,31 @@ export default function TradeLedgerIndex({ rows, periodTotals, reports, filters 
     const [editing, setEditing] = useState<FiscalReport | null>(null);
     const [deleteReport, setDeleteReport] = useState<FiscalReport | null>(null);
 
-    const form = useForm({
-        date: todayStr(),
-        report_number: '',
-        amount: '',
-        notes: '',
-    });
+    const form = useForm<Record<string, string>>(emptyReport(todayStr()));
+    const num = (v: string) => parseFloat(v) || 0;
+    const splitTotal = RATES.reduce((sum, r) => sum + num(form.data[`gross_${r}`]), 0);
+    const zTotal = splitTotal > 0 ? splitTotal : num(form.data.amount);
 
     const openAdd = () => {
         setEditing(null);
-        form.setData({ date: dateTo || todayStr(), report_number: '', amount: '', notes: '' });
+        form.setData(emptyReport(dateTo || todayStr()));
         form.clearErrors();
         setDialogOpen(true);
     };
 
     const openEdit = (report: FiscalReport) => {
         setEditing(report);
+        const str = (v: number | null | undefined) => (v ? String(v) : '');
         form.setData({
             date: report.date.slice(0, 10),
+            mode: report.mode || 'register',
             report_number: report.report_number || '',
+            fiscal_device: report.fiscal_device || '',
             amount: String(report.amount),
+            gross_18: str(report.gross_18), gross_10: str(report.gross_10), gross_5: str(report.gross_5), gross_0: str(report.gross_0),
+            cash: str(report.cash), card: str(report.card), other: str(report.other),
+            receipts: report.receipts != null ? String(report.receipts) : '',
+            cost_center_id: report.cost_center_id ? String(report.cost_center_id) : '',
             notes: report.notes || '',
         });
         form.clearErrors();
@@ -294,7 +317,10 @@ export default function TradeLedgerIndex({ rows, periodTotals, reports, filters 
                                     <TableRow>
                                         <TableHead>{t('ledger.fiscal_date')}</TableHead>
                                         <TableHead>{t('ledger.fiscal_number')}</TableHead>
+                                        <TableHead>{t('fiscal.mode')}</TableHead>
                                         <TableHead className="text-right">{t('ledger.fiscal_amount')}</TableHead>
+                                        <TableHead className="text-right">{t('fiscal.cash')}</TableHead>
+                                        <TableHead className="text-right">{t('fiscal.card')}</TableHead>
                                         <TableHead>{t('ledger.fiscal_notes')}</TableHead>
                                         <TableHead className="w-[100px]" />
                                     </TableRow>
@@ -303,8 +329,11 @@ export default function TradeLedgerIndex({ rows, periodTotals, reports, filters 
                                     {reports.map((report) => (
                                         <TableRow key={report.id}>
                                             <TableCell>{formatDate(report.date)}</TableCell>
-                                            <TableCell className="text-gray-600">{report.report_number || '—'}</TableCell>
+                                            <TableCell className="text-gray-600">{report.report_number || '—'}{report.fiscal_device ? <span className="ml-1 text-xs text-gray-400">({report.fiscal_device})</span> : null}</TableCell>
+                                            <TableCell className="text-xs text-gray-500">{t(`fiscal.mode_${report.mode || 'register'}`)}</TableCell>
                                             <TableCell className="text-right font-medium">{formatNumber(report.amount, 2)}</TableCell>
+                                            <TableCell className="text-right text-gray-600">{report.mode === 'day' ? '—' : formatNumber(report.cash, 2)}</TableCell>
+                                            <TableCell className="text-right text-gray-600">{report.mode === 'day' ? '—' : formatNumber(Number(report.card) + Number(report.other), 2)}</TableCell>
                                             <TableCell className="text-gray-500 max-w-[240px] truncate">{report.notes || '-'}</TableCell>
                                             <TableCell>
                                                 <div className="flex items-center justify-end gap-1">
@@ -332,19 +361,83 @@ export default function TradeLedgerIndex({ rows, periodTotals, reports, filters 
                         <DialogTitle>{editing ? t('ledger.edit_fiscal_report') : t('ledger.add_fiscal_report')}</DialogTitle>
                     </DialogHeader>
                     <div className="space-y-4">
-                        <div>
-                            <Label className="mb-1.5 block">{t('ledger.fiscal_date')}</Label>
-                            <Input type="date" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} />
-                            {form.errors.date && <p className="text-sm text-red-600 mt-1">{form.errors.date}</p>}
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <Label className="mb-1.5 block">{t('ledger.fiscal_date')}</Label>
+                                <Input type="date" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} />
+                                {form.errors.date && <p className="text-sm text-red-600 mt-1">{form.errors.date}</p>}
+                            </div>
+                            <div>
+                                <Label className="mb-1.5 block">{t('ledger.fiscal_number')}</Label>
+                                <Input value={form.data.report_number} onChange={(e) => form.setData('report_number', e.target.value)} placeholder="6285" />
+                            </div>
                         </div>
                         <div>
-                            <Label className="mb-1.5 block">{t('ledger.fiscal_number')}</Label>
-                            <Input value={form.data.report_number} onChange={(e) => form.setData('report_number', e.target.value)} placeholder="6285" />
+                            <Label className="mb-1.5 block">{t('fiscal.mode')}</Label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {(['register', 'day'] as const).map((m) => (
+                                    <button key={m} type="button" onClick={() => form.setData('mode', m)}
+                                        className={`rounded-md border px-3 py-2 text-left text-xs ${form.data.mode === m ? 'border-indigo-500 bg-indigo-50 text-indigo-900' : 'border-gray-200 text-gray-600'}`}>
+                                        <div className="font-medium">{t(`fiscal.mode_${m}`)}</div>
+                                        <div className="mt-0.5 text-[11px] text-gray-500">{t(`fiscal.mode_${m}_hint`)}</div>
+                                    </button>
+                                ))}
+                            </div>
                         </div>
-                        <div>
-                            <Label className="mb-1.5 block">{t('ledger.fiscal_amount')}</Label>
-                            <Input type="number" step="0.01" min="0" value={form.data.amount} onChange={(e) => form.setData('amount', e.target.value)} />
-                            {form.errors.amount && <p className="text-sm text-red-600 mt-1">{form.errors.amount}</p>}
+                        {form.data.mode === 'register' && (
+                            <>
+                                <div>
+                                    <Label className="mb-1.5 block">{t('fiscal.by_rate')}</Label>
+                                    <div className="grid grid-cols-4 gap-2">
+                                        {RATES.map((r) => (
+                                            <div key={r}>
+                                                <span className="text-[11px] text-gray-500">{r}%</span>
+                                                <Input type="number" step="0.01" min="0" value={form.data[`gross_${r}`]} onChange={(e) => form.setData(`gross_${r}`, e.target.value)} />
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <p className="mt-1 text-[11px] text-gray-500">{t('fiscal.by_rate_hint')}</p>
+                                </div>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {(['cash', 'card', 'other'] as const).map((k) => (
+                                        <div key={k}>
+                                            <span className="text-[11px] text-gray-500">{t(`fiscal.${k}`)}</span>
+                                            <Input type="number" step="0.01" min="0" value={form.data[k]} onChange={(e) => form.setData(k, e.target.value)} />
+                                        </div>
+                                    ))}
+                                </div>
+                                {form.errors.cash && <p className="text-sm text-red-600">{form.errors.cash}</p>}
+                                <div className="grid grid-cols-3 gap-2">
+                                    <div>
+                                        <span className="text-[11px] text-gray-500">{t('fiscal.device')}</span>
+                                        <Input value={form.data.fiscal_device} onChange={(e) => form.setData('fiscal_device', e.target.value)} placeholder="ИБ 1234567" />
+                                    </div>
+                                    <div>
+                                        <span className="text-[11px] text-gray-500">{t('fiscal.receipts')}</span>
+                                        <Input type="number" min="0" value={form.data.receipts} onChange={(e) => form.setData('receipts', e.target.value)} />
+                                    </div>
+                                    {costCenters.length > 0 && (
+                                        <div>
+                                            <span className="text-[11px] text-gray-500">{t('cost_centers.single')}</span>
+                                            <select className="h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={form.data.cost_center_id} onChange={(e) => form.setData('cost_center_id', e.target.value)}>
+                                                <option value="">—</option>
+                                                {costCenters.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}
+                                            </select>
+                                        </div>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                        {(form.data.mode === 'day' || splitTotal === 0) && (
+                            <div>
+                                <Label className="mb-1.5 block">{t('ledger.fiscal_amount')}</Label>
+                                <Input type="number" step="0.01" min="0" value={form.data.amount} onChange={(e) => form.setData('amount', e.target.value)} />
+                            </div>
+                        )}
+                        {form.errors.amount && <p className="text-sm text-red-600 mt-1">{form.errors.amount}</p>}
+                        <div className="flex justify-between rounded-md bg-gray-50 px-3 py-2 text-sm">
+                            <span className="text-gray-600">{t('ledger.fiscal_amount')}</span>
+                            <span className="font-semibold">{formatNumber(zTotal, 2)}</span>
                         </div>
                         <div>
                             <Label className="mb-1.5 block">{t('ledger.fiscal_notes')}</Label>
@@ -353,7 +446,7 @@ export default function TradeLedgerIndex({ rows, periodTotals, reports, filters 
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setDialogOpen(false)}>{t('general.cancel')}</Button>
-                        <Button onClick={submit} disabled={form.processing || !form.data.amount}>{t('general.save')}</Button>
+                        <Button onClick={submit} disabled={form.processing || zTotal <= 0}>{t('general.save')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

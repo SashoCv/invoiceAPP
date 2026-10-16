@@ -58,4 +58,5 @@ return [
     'delete_fiscal_title' => 'Delete daily report',
     'delete_fiscal_confirm' => 'Are you sure you want to delete this daily report?',
     'no_fiscal_reports' => 'No manual daily reports',
+    'type_register' => 'Z report (till)',
 ];

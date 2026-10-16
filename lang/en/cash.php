@@ -39,4 +39,6 @@ return [
     'save' => 'Save',
     'cancel' => 'Cancel',
     'no_entries' => 'No entries in the period.',
+    'cat_travel' => 'Travel order payout',
+    'cat_owner' => 'Owner (sole trader withdrawal / contribution)',
 ];

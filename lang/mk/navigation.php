@@ -48,4 +48,10 @@ return [
     'shopify_orders' => 'Нарачки',
     'shopify_pending' => 'Чекаат испорака',
     'shopify_payment_check' => 'Проверка на плаќања',
+    'section_sales' => 'Продажба',
+    'section_ecommerce' => 'Е-трговија',
+    'section_money' => 'Банка и трошоци',
+    'section_reports' => 'Извештаи',
+    'search' => 'Барај во менито…',
+    'no_results' => 'Нема такво мени.',
 ];

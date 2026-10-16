@@ -18,9 +18,9 @@
             $lineSubtotal = $item->quantity * $item->unit_price;
             $effDiscountPct = 1 - (1 - ($item->discount ?? 0) / 100) * (1 - ($item->additional_discount ?? 0) / 100);
             $lineDiscount = $lineSubtotal * $effDiscountPct;
-            $lineBase = round($lineSubtotal - $lineDiscount, 2); // Износ (before VAT)
+            $lineBase = round($lineSubtotal - $lineDiscount, 2); // {{ doc_label('Износ') }} (before VAT)
             $lineTax = round($lineBase * ($item->tax_rate / 100), 2);
-            $lineTotal = $lineBase + $lineTax; // Вкупно (with VAT)
+            $lineTotal = $lineBase + $lineTax; // {{ doc_label('Вкупно') }} (with VAT)
 
             $totalBase += $lineBase;
             $totalWithVat += $lineTotal;
@@ -67,10 +67,10 @@
             @if($agency)
                 <div class="font-bold text-[10px] mb-1">{{ $agency->name }}</div>
                 @if($agency->address){{ $agency->address }} {{ $agency->city ?? '' }}@endif
-                @if($agency->phone) Телефон: {{ $agency->phone }}@endif
+                @if($agency->phone) {{ doc_label('Телефон:') }} {{ $agency->phone }}@endif
                 @if($agency->email)<br>email: {{ $agency->email }}@endif
-                @if($agency->tax_number)<br>ЕДБ:{{ $agency->tax_number }}@endif
-                @if($bankAccount)<br>Жиро сметка: {{ $bankAccount->account_number }} {{ $bankAccount->bank_name }}@endif
+                @if($agency->tax_number)<br>{{ doc_label('ЕДБ:') }}{{ $agency->tax_number }}@endif
+                @if($bankAccount)<br>{{ doc_label('Жиро сметка:') }} {{ $bankAccount->account_number }} {{ $bankAccount->bank_name }}@endif
             @endif
         </div>
     </div>
@@ -79,7 +79,7 @@
     <div class="flex justify-between items-start mb-6">
         {{-- Client info (До) --}}
         <div>
-            <div class="font-bold mb-1">До</div>
+            <div class="font-bold mb-1">{{ doc_label('До') }}</div>
             <div class="font-bold">{{ $client->company ?? $client->name }}</div>
             @if(!empty($branch))<div class="font-semibold">{{ $branch->name }}</div>@endif
             @if(!empty($branch) && $branch->address)
@@ -96,15 +96,15 @@
             <div class="text-[20px] font-bold mb-2">{{ $docTitle }}</div>
             <table class="ml-auto text-[9px]">
                 <tr>
-                    <td class="pr-4 font-bold">Сериски број</td>
+                    <td class="pr-4 font-bold">{{ doc_label('Сериски број') }}</td>
                     <td class="font-bold">{{ $docNumber }}</td>
                 </tr>
                 <tr>
-                    <td class="pr-4">Датум:</td>
+                    <td class="pr-4">{{ doc_label('Датум:') }}</td>
                     <td class="font-bold">{{ $issueDate }}</td>
                 </tr>
                 <tr>
-                    <td class="pr-4">Валута:</td>
+                    <td class="pr-4">{{ doc_label('Валута (рок):') }}</td>
                     <td class="font-bold">{{ $dueDate ?? $issueDate }}</td>
                 </tr>
             </table>
@@ -116,17 +116,17 @@
     <table class="w-full border-collapse mb-1 text-[7px]">
         <thead>
             <tr class="border-t border-b border-black">
-                <th class="text-left py-2 px-1 font-bold" style="width: 3%;">Рб</th>
-                <th class="text-left py-2 px-1 font-bold" style="width: 19%;">Опис на артикал - услуга</th>
-                <th class="text-right py-2 px-1 font-bold" style="width: 6%;">Кол.</th>
-                <th class="text-right py-2 px-1 font-bold" style="width: 9%;">Цена</th>
-                <th class="text-right py-2 px-1 font-bold" style="width: 6%;">Рабат</th>
-                @if($showAdditionalDiscount)<th class="text-right py-2 px-1 font-bold" style="width: 6%;">Доп. попуст</th>@endif
-                <th class="text-right py-2 px-1 font-bold" style="width: 10%;">Цена со рабат</th>
-                <th class="text-right py-2 px-1 font-bold" style="width: 11%;">Износ без ДДВ</th>
-                <th class="text-center py-2 px-1 font-bold" style="width: 6%;">ддв</th>
-                <th class="text-right py-2 px-1 font-bold" style="width: 11%;">ДДВ износ</th>
-                <th class="text-right py-2 px-1 font-bold" style="width: 12%;">Вкупно со ДДВ</th>
+                <th class="text-left py-2 px-1 font-bold" style="width: 3%;">{{ doc_label('Рб') }}</th>
+                <th class="text-left py-2 px-1 font-bold" style="width: 19%;">{{ doc_label('Опис на артикал - услуга') }}</th>
+                <th class="text-right py-2 px-1 font-bold" style="width: 6%;">{{ doc_label('Кол.') }}</th>
+                <th class="text-right py-2 px-1 font-bold" style="width: 9%;">{{ doc_label('Цена') }}</th>
+                <th class="text-right py-2 px-1 font-bold" style="width: 6%;">{{ doc_label('Рабат') }}</th>
+                @if($showAdditionalDiscount)<th class="text-right py-2 px-1 font-bold" style="width: 6%;">{{ doc_label('Доп. попуст') }}</th>@endif
+                <th class="text-right py-2 px-1 font-bold" style="width: 10%;">{{ doc_label('Цена со рабат') }}</th>
+                <th class="text-right py-2 px-1 font-bold" style="width: 11%;">{{ doc_label('Износ без ДДВ') }}</th>
+                <th class="text-center py-2 px-1 font-bold" style="width: 6%;">{{ doc_label('ДДВ') }}</th>
+                <th class="text-right py-2 px-1 font-bold" style="width: 11%;">{{ doc_label('ДДВ износ') }}</th>
+                <th class="text-right py-2 px-1 font-bold" style="width: 12%;">{{ doc_label('Вкупно со ДДВ') }}</th>
             </tr>
         </thead>
         <tbody>
@@ -150,14 +150,14 @@
 
     {{-- Closing row number --}}
     <div class="text-[8px] mb-4 mt-2 italic">
-        Заклучно со реден број {{ count($itemsData) }}.
+        {{ doc_label('Заклучно со реден број') }} {{ count($itemsData) }}.
     </div>
 
-    {{-- Вкупна цена (total with VAT) --}}
+    {{-- {{ doc_label('Вкупна цена') }} (total with VAT) --}}
     <div class="flex justify-end mb-3">
         <table class="text-[9px]">
             <tr class="border-t border-black">
-                <td class="py-2 pr-6 font-bold">Вкупна цена со ДДВ:</td>
+                <td class="py-2 pr-6 font-bold">{{ doc_label('Вкупна цена со ДДВ:') }}</td>
                 <td class="py-2 text-right font-bold">{{ number_format($totalWithVat, 2, ',', '.') }}</td>
             </tr>
         </table>
@@ -168,13 +168,13 @@
         {{-- Left: Payment terms + words --}}
         <div class="text-[8px]">
             <div class="mb-1">
-                <span class="font-bold">Рок за плаќање:</span>
+                <span class="font-bold">{{ doc_label('Рок за плаќање:') }}</span>
             </div>
             <div class="font-bold">
                 @if($dueDate && $dueDate !== $issueDate)
                     {{ $dueDate }}
                 @else
-                    Веднаш
+                    {{ doc_label('Веднаш') }}
                 @endif
             </div>
         </div>
@@ -183,24 +183,24 @@
         <div>
             <table class="text-[8px] border-collapse">
                 <tr class="border-t border-b border-black">
-                    <td class="py-1 px-2">Осн. 5%:</td>
+                    <td class="py-1 px-2">{{ doc_label('Осн. 5%:') }}</td>
                     <td class="py-1 px-2 text-right">{{ number_format($tax5Base, 2, ',', '.') }}</td>
-                    <td class="py-1 px-2">Осн. 18%:</td>
+                    <td class="py-1 px-2">{{ doc_label('Осн. 18%:') }}</td>
                     <td class="py-1 px-2 text-right">{{ number_format($tax18Base, 2, ',', '.') }}</td>
-                    <td class="py-1 px-2 font-bold">Основа:</td>
+                    <td class="py-1 px-2 font-bold">{{ doc_label('Основа:') }}</td>
                     <td class="py-1 px-2 text-right font-bold">{{ number_format($totalBase, 2, ',', '.') }}</td>
                 </tr>
                 <tr class="border-b border-black">
-                    <td class="py-1 px-2">ДДВ 5%:</td>
+                    <td class="py-1 px-2">{{ doc_label('ДДВ 5%:') }}</td>
                     <td class="py-1 px-2 text-right">{{ number_format($tax5Amount, 2, ',', '.') }}</td>
-                    <td class="py-1 px-2">ДДВ 18%:</td>
+                    <td class="py-1 px-2">{{ doc_label('ДДВ 18%:') }}</td>
                     <td class="py-1 px-2 text-right">{{ number_format($tax18Amount, 2, ',', '.') }}</td>
-                    <td class="py-1 px-2 font-bold">ДДВ:</td>
+                    <td class="py-1 px-2 font-bold">{{ doc_label('ДДВ:') }}</td>
                     <td class="py-1 px-2 text-right font-bold">{{ number_format($totalTax, 2, ',', '.') }}</td>
                 </tr>
                 <tr>
                     <td colspan="4"></td>
-                    <td class="py-2 px-2 font-bold text-[9px]">Вкупно за наплата денари:</td>
+                    <td class="py-2 px-2 font-bold text-[9px]">{{ $currency === 'MKD' ? doc_label('Вкупно за наплата денари:') : doc_label('Вкупно за наплата:') . ' (' . $currency . ')' }}</td>
                     <td class="py-2 px-2 text-right font-bold text-[9px]">{{ number_format($totalWithVat, $totalDecimals, ',', '.') }}</td>
                 </tr>
             </table>
@@ -211,15 +211,17 @@
     {{-- Offer Content (when no items) --}}
     @if($isOffer && !$hasItems && !empty($offerContent))
     <div class="mb-8 p-4 border border-gray-300">
-        <div class="font-bold mb-2">Опис на понудата</div>
+        <div class="font-bold mb-2">{{ doc_label('Опис на понудата') }}</div>
         <div class="text-[8px] leading-relaxed prose prose-sm max-w-none">{!! $offerContent !!}</div>
     </div>
     @endif
 
     {{-- Notes --}}
+    @include('pdf.partials.foreign')
+    @include('pdf.partials.efaktura')
     @if($notes)
     <div class="mt-4 mb-4 text-[8px]">
-        <span class="font-bold">Забелешка:</span> {{ $notes }}
+        <span class="font-bold">{{ doc_label('Забелешка:') }}</span> {{ $notes }}
     </div>
     @endif
 
@@ -227,15 +229,15 @@
     <div class="flex justify-between mt-16 pt-4 text-[8px]">
         <div class="text-center">
             <div class="border-t border-black w-40 mb-1"></div>
-            <div>Примил</div>
+            <div>{{ doc_label('Примил') }}</div>
         </div>
         <div class="text-center">
             <div class="border-t border-black w-40 mb-1"></div>
-            <div>Фактурирал</div>
+            <div>{{ doc_label('Фактурирал') }}</div>
         </div>
         <div class="text-center">
             <div class="border-t border-black w-40 mb-1"></div>
-            <div>Овластено лице</div>
+            <div>{{ doc_label('Овластено лице') }}</div>
             @if($agency && $agency->authorized_person)
                 <div class="text-[8px] font-bold mt-0.5">{{ $agency->authorized_person }}</div>
             @endif

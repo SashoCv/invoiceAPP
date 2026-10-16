@@ -1,0 +1,1685 @@
+                                API Documentation
+                             eInvoice-single-processing-api
+
+URL за пристап до сервисите:
+https://efakturatest.ujp.gov.mk/einvoice_api/
+
+URL за праќање документи:
+https://efakturatest.ujp.gov.mk/JSONReceiver/api/v1/sales-invoices/send
+
+URL за Swagger:
+https://efakturatest.ujp.gov.mk/einvoice_api/swagger-ui/index.html
+
+
+Време на сервер
+Сервис за добивање на серверско време во формат за requestTimestamp .
+
+     ●​ GET - /api/v1/server-time - Добиј серверско време
+
+        Request Body
+        Нема потреба од тело на барање.
+
+        Response:
+{​
+     "timestamp" : "2025-11-19T10:45:51"​
+}
+
+
+
+
+Валути
+Овој сервис овозможува добивање листа на валути.
+Се користи за прикажување на поддржани валути кои се користат при издавање и обработка
+на документите.
+
+     ●​ GET - /api/v1/currency - Добиј листа на валути
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+        Request Body
+        Нема потреба од тело на барање.
+
+        Response:
+{​
+     "success": true,                                     // Дали барањето било успешно​
+  "createdDate": "2025-11-19T10:45:51", // Датум и време на креирање
+на одговорот​
+  "errorStatus": null,            // Статус на грешка, ако има​
+  "currencyList": [​
+     {​
+        "code": "MKD",           // Нумерички ISO код на валутата​
+        "name": "MKD",           // Кратенка на валутата (ISO 4217)​
+        "description": "Македонски денар" // Опис / име на валутата​
+     },​
+     {​
+        "code": "EUR",​
+        "name": "EUR",​
+        "description": "Евро"​
+     },​
+     {
+        "code": "USD",
+        "name": "USD",
+        "description": "Американски долар"
+     },
+       …​
+  ]​
+}
+
+
+Курс на Валути
+Овој сервис овозможува пребарување детали за размена на валути.
+Се користи за прикажување на курсот на валути кои се користат при издавање и обработка
+на документите.
+   ●​ POST - /api/v1/currency-exchange/rate
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+        Request Body
+{​
+     "requestTimestamp": "2026-04-29T11:30:00",
+     "currencyName": "EUR",
+     "date": "2026-04-29"​
+}
+
+
+
+        Response:
+{
+     "success": true,
+     "createdDate": "2026-04-29T11:29:33",
+     "errorStatus": null,
+     "currencyExcange": {
+       "id": 3799,
+       "currencyId": 76,
+          "country": "EMU",
+          "code": "978",
+          "name": "EUR",
+          "date": "2026-04-29",
+          "middleRate": 61.695
+     }​
+}
+
+
+Држави
+Овој сервис овозможува добивање листа на држави.
+Листата содржи информации за државите, како код, име и даночен идентификациски број
+(TIN).​
+Враќа сортиран список на држави по страници.
+
+     ●​ POST - /api/v1/countries/list - Добиј сортиран список на држава
+
+           Request Headers:
+              ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+              ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+           Request Body:
+{​
+  "requestTimestamp": "2025-11-19T12:00:00", // Време печат на барањето
+(треба да биде 5 минути од сегашното време) ​
+  "page": 0,           // Страна која сакате да ја добиете (број од 0)​
+  "size": 20,          // Број на резултати по страница (макс. 20)​
+  "sortBy": "code",    // Параметар по кој се сортира (пример: code,
+name, tin)​
+  "sortDirection": "ASC"   // Насока на сортирање (ASC/DESC)​
+}
+
+           Response
+{​
+  "success": true,           // Дали барањето било успешно​
+  "createdDate": "2025-11-19T09:36:15", // Датум и време на креирање на
+одговорот​
+  "errorStatus": null,      // Статус на грешка, ако има​
+  "content": [​
+    {​
+       "code": "AF",           // Двобуквен код на државата(ISO)​
+       "name": "Авганистан", // Име на државата​
+       "tin": "AF001"          // Даночен идентификациски број на
+државата​
+    },​
+    {​
+       "code": "AL",​
+       "name": "Албанија",​
+       "tin": "AL001"​
+    },​
+    ...​
+  ],​
+  "pageNumber": 0,                                         // Тековна страница​
+  "pageSize": 20,                                          // Број на записи по
+страница​
+  "totalElements": 249,                                    // Вкупен број на записи​
+  "totalPages": 13,                                        // Вкупен број на
+страници​
+  "last": false                                             // Дали ова е последната
+страница​
+}
+
+     ●​ GET - /api/v1/countries – Листа од сите држави
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+        Request Body
+        Нема потреба од тело на барање.
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2026-01-20T23:27:25",​
+     "errorStatus": null,​
+     "countryList": [​
+       {​
+          "code": "AF",​
+          "name": "Авганистан",​
+          "tin": "AF001"
+       },​
+       {​
+          "code": "AL",​
+          "name": "Албанија",​
+          "tin": "AL001"
+         },​
+          ...​
+      ]​
+}
+
+
+Причини за Сторнирање
+Овој сервис овозможува добивање листа на причини за сторнирање.
+
+     ●​ GET - /api/v1/void-reasons - Добиј листа на причини за сторнирање.
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+        Request Body
+        Нема потреба од тело на барање.
+
+        Response:
+{​
+     "success": true,
+     "createdDate": "2026-04-29T11:31:28",
+     "errorStatus": null,
+     "voidReasonList": [
+        {
+           "code": "S-1",
+           "voidReason": "Погрешен купувач",
+           "isActive": true,
+           "validDateFrom": "2026-04-28 10:13:35",
+           "validDateTo": null,
+           "updated_on": "2026-04-28 08:13:35"
+        },
+        {
+           "code": "S-2",
+           "voidReason": "Поништување на договор",
+           "isActive": true,
+           "validDateFrom": "2026-04-28 10:13:35",
+           "validDateTo": null,
+           "updated_on": "2026-04-28 08:13:35"
+        },
+        {
+           "code": "S-3",
+           "voidReason": "Стоката е вратена во целост",
+           "isActive": true,
+           "validDateFrom": "2026-04-28 10:13:35",
+           "validDateTo": null,
+           "updated_on": "2026-04-28 08:13:35"
+        },
+          …
+     ]​
+}
+
+
+
+Причини за Корекција
+Овој сервис овозможува добивање листа на причини за корекција.
+
+     ●​ GET - /api/v1/correction-reason - Добиј листа на причини за корекција.
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+        Request Body
+       Нема потреба од тело на барање.
+
+       Response:
+{
+    "success": true,
+    "createdDate": "2025-10-21T07:00:00",
+    "errorStatus": null,
+    "correctionReasonList": [
+      {
+         "code": "C01",
+         "correctionReason": "Грешка во цена",
+         "isActive": true,
+         "validDateFrom": "2026-06-30T11:36:00.099Z",
+         "validDateTo": "2026-06-30T11:36:00.099Z",
+         "updatedOn": "2026-06-30T11:36:00.099Z"
+      },
+        …
+    ]
+}
+
+    ●​ GET - /api/v1/correction-reason/{date} - Добиј листа на причини за корекција.
+
+
+       URL param:
+         ●​ date // Датум на причина за корекција
+
+       Request Headers:
+          ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+          ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+       Request Body
+       Нема потреба од тело на барање.
+
+       Response:
+{
+    "success": true,
+    "createdDate": "2025-10-21T07:00:00",
+    "errorStatus": null,
+    "correctionReasonList": [
+      {
+        "code": "C01",
+        "correctionReason": "Грешка во цена",
+        "isActive": true,
+        "validDateFrom": "2026-06-30T11:36:00.099Z",
+        "validDateTo": "2026-06-30T11:36:00.099Z",
+        "updatedOn": "2026-06-30T11:36:00.099Z"
+      }
+    ]
+}
+Причини за Одбивање
+Овој сервис овозможува добивање листа на причини за одбивање.
+
+    ●​ GET - /api/v1/reject-reasons - Добиј листа на причини за одбивање.
+
+       Request Headers:
+          ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+          ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+       Request Body
+       Нема потреба од тело на барање.
+
+       Response:
+{
+  "success": true,          // Дали барањето било успешно​
+  "createdDate": "2025-11-19T13:59:03", // Датум и време на креирање на
+одговорот​
+  "errorStatus": null,      // Статус на грешка, ако има​
+  "rejectReasonList": [
+    {
+       "code": "O-1",
+       "rejectReason": "Погрешно пресметан ДДВ (несоодветна даночна
+основа, ДДВ стапка, неправилен даночен индикатор и сл.)",
+       "isActive": true,
+       "validDateFrom": "2026-04-28 10:13:35",
+       "validDateTo": null,
+       "updatedOn": "2026-04-28 08:13:35"
+    },
+    {
+       "code": "O-2",
+       "rejectReason": "Грешка во нарачка (количина, цена, опис на
+промет и друго)",
+       "isActive": true,
+       "validDateFrom": "2026-04-28 10:13:35",
+       "validDateTo": null,
+       "updatedOn": "2026-04-28 08:13:35"
+    },
+    {
+       "code": "O-3",
+       "rejectReason": "Погрешни податоци за купувач (едб, назив, адреса
+и друго)",
+       "isActive": true,
+       "validDateFrom": "2026-04-28 10:13:35",
+       "validDateTo": null,
+       "updatedOn": "2026-04-28 08:13:35"
+    },
+      …​
+}
+Типови на Плаќање
+Овој сервис овозможува добивање листа на типови на плаќање.
+
+     ●​ GET - /api/v1/payment-types - Добиј листа на типови на плаќање
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+        Request Body
+        Нема потреба од тело на барање.
+
+        Response:
+{​
+  "success": true,      // Дали барањето било успешно​
+  "createdDate": "2025-11-19T13:59:03", // Датум и време на креирање на
+одговорот​
+  "errorStatus": null, // Статус на грешка, ако има​
+  "paymentTypeList": [​
+     {​
+        "code": "P10",       // Краток код за типот на плаќање​
+        "description": "Плаќање во готово",    // Опис на типот на плаќање​
+        "isActive": true,             // Дали типот е активен​
+        "validDateFrom": "2025-12-25 09:35:18", // Почетен датум на
+валидност​
+        "validDateTo": null,    // Краен датум на валидност (null ако е
+активен)​
+        "updated_on": "2026-02-10 10:35:13"​ // Датум и време на последно
+ажурирање​
+     },​
+     {
+        "code": "P11",
+        "description": "Плаќање со картичка",
+        "isActive": true,
+        "validDateFrom": "2025-12-25 09:35:18",
+        "validDateTo": null,
+        "updated_on": "2026-02-10 10:35:13"
+     },​
+     ...​
+  ]​
+}
+
+
+Статус на Документи
+Овој сервис добивање на листа на можни статуси на документи.
+
+     ●​ GET - /api/v1/document-statuses
+
+        Request Headers:
+            ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+            ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+        Request Body
+        Нема потреба од тело на барање.
+
+        Response:
+{​
+  "success": true,
+  "createdDate": "2026-04-29T11:37:28",
+  "errorStatus": null,
+  "statusList": [
+     {
+        "code": "00",
+        "name": "Нацрт",
+        "description": "Ова се е-Фактурите кои се креирани, меѓутоа не се
+финални и не се пратени кон примачот.",
+        "updated_on": "2026-02-10 22:36:22"
+     },
+     {
+        "code": "01",
+        "name": "Испратена (Нова)",
+        "description": "е-Фактура која е издадена од страна на Издавачот
+кон Примачот, потпишана и валидирана, снимена во системот",
+        "updated_on": "2026-02-10 22:36:22"
+     },
+     {
+        "code": "03",
+        "name": "Прифатена",
+        "description": "е-Фактура која е издадена од страна на Издавачот
+кон Примачот и е Прифатена од страна на Примачот",
+        "updated_on": "2026-02-10 22:36:22"
+     },
+       …​
+  ]​
+}
+
+
+
+Типови на Документи
+Овој сервис е за добивање на листа на типови на документи.
+Се користи за добивање на правилата и карактеристиките на различни видови документи
+(фактури, книжни одобренија и сл.) во системот за е-фактури.
+
+     ●​ GET - /api/v1/document-types - Get a list of document types
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+        Request Body
+        Нема потреба од тело на барање.
+
+        Response:
+{​
+  "success": true, // Дали барањето било успешно​
+  "createdDate": "2026-01-04T23:09:05", // Датум и време на креирање
+на одговорот​
+  "errorStatus": null, // Статус на грешка, ако има​
+  "documentTypesList": [​
+     {​
+        "code": "100", // Код на типот на документ​
+        "name": "Фактура", // Назив на типот на документ​
+        "type": 1, // Категорија / тип на документ​
+        "needSignature": true, // Дали е потребен дигитален потпис​
+        "hasItems": true, // Дали документот содржи ставки​
+        "hasReference": false, // Дали документот има референтен
+документ​
+        "isReferenceMandatory": false, // Дали референтниот документ е
+задолжителен​
+        "isActive": true, // Дали типот на документ е активен​
+        "validDateFrom": "2025-11-12 10:20:20", // Почетен датум на
+валидност​
+        "validDateTo": null, // Краен датум на валидност (null ако е
+активен)​
+        "description": null, // Дополнителен опис (ако постои)​
+        "updatedOn": "2025-12-29 09:28:21" // Датум и време на последно
+ажурирање​
+     }​
+  ]​
+}
+
+
+
+Типови на Документи и Даночни Индикатори
+Овој сервис добивање на листа на типови на документи и даночни индикатори.
+
+     ●​ GET - /api/v1/doc-type-x-tax-indicator/{docTypeCode} - Добивање на листа на типови
+        на документи и даночни индикатори по тип на документ
+
+        URL param:
+          ●​ docTypeCode      // Код на тип на документ
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+        Request Body
+        Нема потреба од тело на барање.
+     Response:
+{​
+  "success": true,
+  "createdDate": "2026-04-29T11:39:25",
+  "errorStatus": null,
+  "docTypeXTaxIndicatorList": [
+    {
+       "docTypeId": 1,
+       "taxIndicator": {
+          "code": "DDV-G",
+          "categoryCode": "DDV-G",
+          "categoryName": "Не е ДДВ обврзник",
+          "categoryDesc": "Промет на добра и услуги извршен од даночен
+обврзник кој не е регистриран за целите на ДДВ (мал претприемач).
+Даночни обврзници-резиденти во земјата кои не се обврзани за
+регистрација според член 51 став 3 од ЗДДВ не должат данок на додадена
+вредност за прометот на добра и услуги извршени од нив. Тие не се
+овластени одделно да искажуваат данок во фактурите или во други
+документи и немаат право на одбивка на претходни даноци. ",
+          "note": "ДДВ не е пресметан согласно член 51 став 3 од ЗДДВ",
+          "vatImpact": "NULA",
+          "isActive": true,
+          "validDateFrom": "2026-04-07 00:00:00",
+          "validDateTo": null,
+          "updated_on": "2026-04-28 21:32:29",
+          "taxGroupCode": "DDV-G"
+       },
+       "validDateFrom": "2026-04-07 00:00:00",
+       "validDateTo": null,
+       "active": true,
+       "docTypeCode": "100",
+       "docTypeName": "Фактура",
+       "taxIndicatorCode": "DDV-G"
+    },
+    {
+       "docTypeId": 1,
+       "taxIndicator": {
+          "code": "DDV-A",
+          "categoryCode": "DDV-A",
+          "categoryName": "Стандардно оданочување со општа даночна стапка
+од 18%",
+          "categoryDesc": "Промет на добра и услуги кој подлежи на
+oданочување по општа даночна стапка 18%",
+          "note": "",
+          "vatImpact": "STANDARD",
+          "isActive": true,
+          "validDateFrom": "2026-04-07 00:00:00",
+          "validDateTo": null,
+          "updated_on": "2026-04-28 21:33:13",
+          "taxGroupCode": "DDV-A"
+             },
+             "validDateFrom": "2026-04-07 00:00:00",
+             "validDateTo": null,
+             "active": true,
+             "docTypeCode": "100",
+             "docTypeName": "Фактура",
+             "taxIndicatorCode": "DDV-A"
+        },
+      …​
+     ]​
+}
+
+     ●​ POST - /api/v1/doc-type-x-tax-indicator/list- Добивање на листа на типови на
+        документи и даночни индикатори
+
+         Request Headers:
+            ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+            ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+         Request Body
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",​
+     "page": 0,​
+     "size": 20,​
+     "sortBy": "id",​
+     "sortDirection": "ASC"​
+}
+
+         Response:
+{​
+  "success": true,
+  "createdDate": "2026-04-29T11:45:36",
+  "errorStatus": null,
+  "content": [
+    {
+      "docTypeId": 1,
+      "taxIndicator": {
+        "code": "DDV-G",
+        "categoryCode": "DDV-G",
+        "categoryName": "Не е ДДВ обврзник",
+        "categoryDesc": "Промет на добра и услуги извршен од даночен
+обврзник кој не е регистриран за целите на ДДВ (мал претприемач).
+Даночни обврзници-резиденти во земјата кои не се обврзани за
+регистрација според член 51 став 3 од ЗДДВ не должат данок на додадена
+вредност за прометот на добра и услуги извршени од нив. Тие не се
+овластени одделно да искажуваат данок во фактурите или во други
+документи и немаат право на одбивка на претходни даноци. ",
+        "note": "ДДВ не е пресметан согласно член 51 став 3 од ЗДДВ",
+        "vatImpact": "NULA",
+        "isActive": true,
+           "validDateFrom": "2026-04-07 00:00:00",
+           "validDateTo": null,
+           "updated_on": "2026-04-28 21:32:29",
+           "taxGroupCode": "DDV-G"
+         },
+         "validDateFrom": "2026-04-07 00:00:00",
+         "validDateTo": null,
+         "active": true,
+         "docTypeCode": "100",
+         "docTypeName": "Фактура",
+         "taxIndicatorCode": "DDV-G"
+    },
+    {
+        "docTypeId": 1,
+        "taxIndicator": {
+           "code": "DDV-A",
+           "categoryCode": "DDV-A",
+           "categoryName": "Стандардно оданочување со општа даночна стапка
+од 18%",
+           "categoryDesc": "Промет на добра и услуги кој подлежи на
+oданочување по општа даночна стапка 18%",
+           "note": "",
+           "vatImpact": "STANDARD",
+           "isActive": true,
+           "validDateFrom": "2026-04-07 00:00:00",
+           "validDateTo": null,
+           "updated_on": "2026-04-28 21:33:13",
+           "taxGroupCode": "DDV-A"
+        },
+        "validDateFrom": "2026-04-07 00:00:00",
+        "validDateTo": null,
+        "active": true,
+        "docTypeCode": "100",
+        "docTypeName": "Фактура",
+        "taxIndicatorCode": "DDV-A"
+     },
+      …
+  ]​
+}
+
+
+Типови на Референтни Документи
+Овој сервис овозможува добивање на листа типови на референтни документи.
+Се користи за идентификација на документи кои се поврзани со фактури или други записи во
+системот за е-фактура.
+
+   ●​ GET - /api/v1/ref-document-types - Добиј листа на типови на референтни документи
+
+      Request Headers:
+         ●​ `X-EUJP-ID`     // Единствен идентификатор на компанијата EUJP-ID
+        ●​ `X-EDB`      ​ // Даночен број на компанијата
+
+     Request Body
+     Нема потреба од тело на барање.
+
+     Response:
+{​
+  "success": true, // Дали барањето било успешно​
+  "createdDate": "2026-01-04T23:11:33", // Датум и време на креирање
+на одговорот​
+  "errorStatus": null, // Статус на грешка, ако има​
+  "refDocumentTypes": [​
+    {​
+       "code": "SYS", // Краток код на типот на документ​
+       "name": "Од систем", // Име на типот на документ​
+       "type": 0, // Тип (може да се користи за категорија или
+класификација)​
+       "isActive": true, // Дали типот е активен​
+       "validDateFrom": "2025-11-12 10:40:20", // Почетен датум на
+валидност​
+       "validDateTo": null, // Краен датум на валидност (null ако е
+активен)​
+       "refDocNumberDescription": "Единствен идентификациски број на
+поврзана фактура (E-Invoice Unique ID код)", // Опис за бројот на
+поврзани документи​
+       "dateDescription": "Датум на издавање на поврзана фактура", //
+Опис за датумот​
+       "description": "Испратница и повратница, образложение за истите,
+кантарска белешка *овде треба да се повика на ИД број на поврзан
+документ издаден преку системот за е-фактура",    // Дополнителен описи
+за типот на документ​
+       "updated_on": "2025-12-24 07:52:42" // Датум и време на последно
+ажурирање​
+    },​
+    {​
+       "code": "JN",​
+       "name": "Документ за јавна набавка",​
+       "type": 1,​
+       "isActive": true,​
+       "validDateFrom": "2025-11-12 10:40:20",​
+       "validDateTo": null,​
+       "refDocNumberDescription": "Број на референтен документ за јавна
+набавка",​
+       "dateDescription": "Датум на референтен документ за јавна
+набавка",​
+       "description": "",​
+       "updated_on": "2025-12-30 09:14:54"​
+    },​
+  ...​
+     ]​
+}
+
+
+Даночни Групи
+Овој сервис овозможува добивање на активните даночни групи.
+Ова е листа од активните даночни стапки кои се применуваат при продажба на производи
+или услуги.
+
+     ●​ GET - /api/v1/tax-groups - Добиј листа на даночни групи
+
+          Request Headers:
+             ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+             ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+​         Request Body
+          Нема потреба од тело на барање.
+​
+​         Response:
+{​
+  "success": true, // Дали барањето било успешно​
+  "createdDate": "2026-01-04T22:58:20", // Датум и време на креирање
+на одговорот​
+  "errorStatus": null, // Статус на грешка, ако има​
+  "taxGroupList": [​
+     {​
+        "code": "DDV-A", // Краток код за даночната група​
+        "name": "ДДВ 18%", // Име на даночната група​
+        "percent": 18, // Процент на данок​
+        "description": "Стандардна стапка – 18%", // Краток опис на
+стапката​
+        "isActive": true, // Дали групата е активна​
+        "validDateFrom": "2025-01-01 10:26:51", // Почетен датум за
+валидност на даночната група​
+        "validDateTo": null // Краен датум за валидност​
+     },​
+  ...​
+  ]​
+}
+
+
+Даночни обврзници / Компании
+Овој сервис овозможува добивање на на информации за компаниите, како даночен број,
+назив, адреса и сл.
+
+     ●​ GET - /api/v1/companies/{tax_number} - Добиј компанија според даночен број
+
+          URL variable:
+            ●​ tax_number - уникатен даночен број доделен на компанијата
+                (Пр:4001235555678)
+      Request Headers:
+         ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+         ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+      Request Body
+      Нема потреба од тело на барање.
+
+      Response:
+{​
+"success": true, // Дали барањето било успешно​
+"createdDate": "2025-11-19T09:28:40", // Датум и време на креирање на
+одговорот​
+"errorStatus": null, // Статус на грешка, ако има​
+"company": {​
+   "taxNumber": "4001235555678", // Даночен број на компанијата​
+   "vatNumber": null, // ДДВ број, ако е дефиниран​
+   "registrationNumber": "4667788", // Регистрациски број на компанијата​
+   "name": "Тест компанија 2", // Име на компанијата​
+   "address": { // Адреса на компанијата​
+      "street": "ул. Тест адреса за тест компанија 2", // Улица​
+      "number": "245", // Број на улица​
+      "city": "Скопје", // Град​
+      "zip": "1000" // Поштенски број​
+   },​
+   "countryId": 132, // Идентификатор на земјата (може да е null)​
+      "changeDate": null,​
+      "municipality": null,​
+      "golemina": "0",​
+      "countryCode": "MK"​
+   }​
+}
+
+
+Подружници
+Овој сервис овозможува добивање листа на подружници на компании.
+
+   ●​ GET - /api/v1/subsidiary/{tax_number} - Добиј подружница според даночен број на
+      компанијата
+
+      URL variable:
+        ●​ tax_number - уникатен даночен број доделен на компанијата
+            (Пр:4001235555678)
+
+      Request Headers:
+         ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+         ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+      Request Body
+      Нема потреба од тело на барање.
+        Response:
+{​
+  "success": true,                         // Дали барањето било успешно​
+  "createdDate": "2025-11-19T09:28:40", // Датум и време на креирање на
+одговорот​
+  "errorStatus": null,                     // Статус на грешка, ако има​
+  "subsidiary": [​
+     {​
+        "taxPayerId": 10,                   // Идентификатор на даночниот
+обврзник (компанијата)​
+        "taxNumber": "4001235555678",       // Даночен број на
+подружницата​
+        "subsidiaryCode": "125A",           // Код на подружницата​
+        "subsidiaryName": "Тест компанија", // Име на подружницата​
+        "subsidiaryStreet": "Boulevard Partizanski Odredi", // Улица на
+подружницата​
+        "subsidiaryNumber": "12",       // Број на улица​
+        "subsidiaryCity": "Skopje",     // Град​
+        "countryId": 15,                 // Идентификатор на земјата​
+        "zip": "1000",                  // Поштенски број​
+        "taxpayerSubsidiaryCode": "10", // Код на подружницата за
+даночниот обврзник​
+        "taxpayerSubsidiaryType": "0",   // Тип на подружница за
+даночниот обврзник
+      "countryCode": "MK"​
+     }​
+  ]​
+}
+
+
+Даночни Индикатори
+Овој сервис овозможува добивање на листа на даночни индикатори.
+Се користи за класификација на различни видови на даночни трансакции и нивното влијание
+врз ДДВ.
+
+     ●​ GET - /api/v1/tax-indicators - Добиј листа на даночни индикатори
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+
+        Request Body
+        Нема потреба од тело на барање.
+
+        Response:
+{​
+  "success": true, // Дали барањето било успешно​
+  "createdDate": "2026-01-04T23:25:32", // Датум и време на креирање
+на одговорот​
+  "errorStatus": null, // Статус на грешка, ако има​
+  "taxIndicators": [​
+     {​
+        "code": "DDV-G", // Код на даночниот индикатор
+      "categoryCode": "DDV-G", // Код на категорија на даночниот
+индикатор​
+        "categoryName": "Не е ДДВ обврзник", // Име на категоријата​
+        "categoryDesc": "Промет на добра и услуги извршен од даночен
+обврзник кој не е регистриран за целите на ДДВ (мал претприемач).
+Даночни обврзници-резиденти во земјата кои не се обврзани за
+регистрација според член 51 став 3 од ЗДДВ не должат данок на додадена
+вредност за прометот на добра и услуги извршени од нив. Тие не се
+овластени одделно да искажуваат данок во фактурите или во други
+документи и немаат право на одбивка на претходни даноци. ", // Опис на
+категоријата
+      "note": "ДДВ не е пресметан согласно член 51 став 3 од ЗДДВ", //
+Дополнителна белешка​
+      "vatImpact": "NULA",
+      "isActive": true, // Дали индикаторот е активен​
+        "validDateFrom": "2025-12-01 00:00:00", // Почетен датум на
+валидност​
+        "validDateTo": null, // Краен датум на валидност (null ако е
+активен)​
+        "updated_on": "2025-12-30 09:06:58" // Датум и време на последно
+ажурирање
+      "taxGroupCode": "DDV-G"​
+     },​
+      {
+              "code": "DDV-A",
+              "categoryCode": "DDV-A",
+              "categoryName": "Стандардно оданочување со општа даночна
+стапка од 18%",
+              "categoryDesc": "Промет на добра и услуги кој подлежи на
+oданочување по општа даночна стапка 18%",
+              "note": "",
+              "vatImpact": "STANDARD",
+              "isActive": true,
+              "validDateFrom": "2026-04-07 00:00:00",
+              "validDateTo": null,
+              "updated_on": "2026-04-28 21:33:13",
+              "taxGroupCode": "DDV-A"
+           },
+      ​      ...
+  ]​
+}
+
+
+Управување со Документи
+Овој сервис овозможува праќање и обработка на документи.
+Се користи за испраќање на дигитално потпишани продажни фактури кон системот за
+е-фактури и автоматско генерирање на EUID и QR податоци.
+
+
+
+Прифаќање или одбивање на влезна фактура
+
+     ●​ POST - /api/v1/documents/purchase-invoice/accept-reject - прифаќање или одбивање
+        на влезна фактура
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body ACCEPT (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "euid": "INV-2025-000123",​
+     "isAccepted": true,​
+     "rejectReasonCode": null,​
+     "comment": null
+}
+
+        Request Body REJECT (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "euid": "INV-2025-000123",​
+     "isAccepted": false,​
+     "rejectReasonCode": "O-2",​
+     "comment": "Wrong price on fruit."​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00"​
+}
+
+
+
+Генерирање на PDF (Base64) за излезна фактура
+
+     ●​ POST /api/v1/documents/sales-invoice/pdf – Генерирање на PDF (Base64) за
+        излезена фактура
+
+        Привилегија: DP (Превземање на ПДФ)
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",​
+     "euid": "string"​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+     "pdfBase64": "string"​
+}
+
+
+
+Листа на EUID од излезни фактури во одреден период
+
+     ●​ POST /api/v1/documents/sales-invoice/ids - листа на EUID од излезни фактури во
+        одреден период
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "dateFrom": "2025-12-19",​
+     "dateTo": "2025-12-19"​
+}
+
+        Response:
+{​
+       "success": true,​
+       "createdDate": "2025-11-24T13:48:36",​
+       "errorStatus": null,​
+       "euids": [​
+                   "018afa8c-b364-7a58-b54d-901904a094b3",​
+                   "018afa8c-b364-7a58-b54d-901904a094b3",​
+                   "018afa8c-b364-7a58-b54d-901904a094b3",​
+                   "018afa8c-b364-7a58-b54d-901904a094b3",​
+                   "018afa8c-b364-7a58-b54d-901904a094b3",​
+                   "018afa8c-b364-7a58-b54d-901904a094b3",​
+                   "018afa8c-b364-7a58-b54d-901904a094b3"​
+                   ]​
+}
+Статус историја на документ
+
+     ●​ POST /api/v1/documents/sales-invoice/status - Добиј ја статус историјата на документ
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "euid": "string",​
+     "dateFrom": "2025-12-25T13:07:30.578"​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+      "statusHistory": [​
+        {​
+           "id": 9007199254740991,​
+           "euid": "018afa8c-b364-7a58-b54d-901904a094b3",​
+           "oldStatus": {
+                     "code": "01",
+                     "name": "Испратена (Нова)"
+                 },
+           "newStatus": {
+                     "code": "07",
+                     "name": "Сторнирана"
+                 },​
+           "timestamp": "2024-07-20T16:25:39",​
+           "userId": 1,​
+           "comment": "string",​
+           "version": 1073741824,​
+           "lastModified": "2024-07-20T16:25:39",​
+           "cancelComment": "Грешка во износот",​
+           "voidComment": "Грешка во износот"​
+        }​
+     ]​
+}
+
+     ●​ POST /api/v1/documents/sales-invoice/current-status - Добиј моментален статус на
+        излезна фактура
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "euid": "string"​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+       "docStatus": {
+        "euid": "019df254-acd6-723c-a1a9-09516b85af93",
+        "statusCode": "03",
+        "statusName": "Прифатена",
+        "docNumber": "e6e70a12-fdbe-4542-8",
+        "docDate": "2026-05-20",
+        "docDeliveryDate": "2026-05-20",
+        "docNetAmount": 1500,
+        "docVatAmount": 270,
+        "docGrossAmountR": 1770,
+        "docAvansAmount": 100,
+        "docFinalAmount": 1670,
+        "sellerTin": "4030995135699",
+        "buyerTin": "4030995135699",
+        "senderTin": "",
+        "receiverTin": ""
+     }
+}
+
+
+
+Листа на променети излезни фактури
+
+     ●​ POST /api/v1/documents/sales-invoice/changes - листа на променети излезни
+        фактури на одреден датум (тука се мисли на промените на статусите, сторнирана,
+        прифатена, одобрена...)
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "date": "2025-12-25T13:01:43.317"​
+}
+        Response:
+{
+       "success": true,
+       "createdDate": "2026-06-19T09:32:42",
+       "errorStatus": null,
+       "statusHistory": [
+       ​{
+               "euid": "019d8b15-5485-70c4-afee-c2e08c4c7d59",
+               "oldStatus": {
+                   "code": "01",
+                   "name": "Испратена (Нова)"
+               },
+               "newStatus": {
+                   "code": "07",
+                   "name": "Сторнирана"
+               },
+               "timestamp": "2026-04-14T10:22:04",
+               "comment": null,
+               "cancelComment": null,
+               "voidComment": "test",
+               "voidReasonCode": "S-2",
+               "voidReason": "Грешка во нарачка (количина, цена и друго)",
+               "rejectReasonCode": null,
+               "rejectReason": null
+           }
+       ]
+}
+
+
+
+Статуси на излезни фактури во одреден период
+
+     ●​ POST - /api/v1/documents/sales-invoice/invoices-status - листа на статуси на излезни
+        фактури во одреден период
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "dateFrom": "2025-12-19",​
+     "dateTo": "2025-12-19"​
+}
+
+        Response:
+{
+     "success": true,
+     "createdDate": "2026-05-26T09:42:15",
+    "errorStatus": null,
+    "invoices": [
+      {
+          "euid": "019df254-acd6-723c-a1a9-09516b85af93",
+          "statusCode": "07",
+          "statusName": "Сторнирана",
+          "docNumber": "e6e70a12-fdbe-4542-8",
+          "docDate": "2026-05-04",
+          "docDeliveryDate": "2026-05-25",
+          "docNetAmount": 1500,
+         "docVatAmount": 270,
+      ​ "docGrossAmountR": 1770,
+      ​ "docAvansAmount": 100,
+      ​ "docFinalAmount": 1670,
+        ​"sellerTin": "4030995135699",
+          "buyerTin": "4030995135699",
+      ​ "senderTin": "",
+      ​ "receiverTin": ""
+      },
+      {
+          "euid": "019df256-880a-701c-86ef-7434fe8a2c2f",
+          "statusCode": "07",
+          "statusName": "Сторнирана",
+          "docNumber": "ded582d1-8e64-4332-8",
+          "docDate": "2026-05-04",
+          "docDeliveryDate": "2026-05-25",
+          "docNetAmount": 1500,
+         "docVatAmount": 270,
+      ​ "docGrossAmountR": 1770,
+      ​ "docAvansAmount": 100,
+      ​ "docFinalAmount": 1670,
+        ​"sellerTin": "4030995135699",
+      ​ "buyerTin": "4030995135699",
+      ​ "senderTin": "",
+      ​ "receiverTin": ""
+      }
+    ]
+}
+
+
+
+Листа на EUID од влезни фактури
+
+    ●​ POST - /api/v1/documents/purchase-invoice/ids - листа на EUID од влезни фактури
+       во одреден период
+
+       Request Headers:
+          ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+          ●​ `X-EDB`     ​ // Даночен број на компанијата
+          ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "dateFrom": "2025-12-19",​
+     "dateTo": "2025-12-19"​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-11-24T13:48:36",​
+     "errorStatus": null,​
+     "euids": [​
+        "018afa8c-b364-7a58-b54d-901904a094b3",​
+        "018afa8c-b364-7a58-b54d-901904a094b3",​
+        "018afa8c-b364-7a58-b54d-901904a094b3",​
+        "018afa8c-b364-7a58-b54d-901904a094b3",​
+        "018afa8c-b364-7a58-b54d-901904a094b3",​
+        "018afa8c-b364-7a58-b54d-901904a094b3",​
+        "018afa8c-b364-7a58-b54d-901904a094b3"​
+     ]​
+}
+
+
+Листа на статуси на влезни фактури во одреден период
+
+     ●​ POST - /api/v1/documents/purchase-invoice/invoices-status - листа на статуси на
+        влезни фактури во одреден период
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "dateFrom": "2025-12-19",​
+     "dateTo": "2025-12-19"​
+}
+
+        Response:
+{
+     "success": true,
+     "createdDate": "2026-05-26T09:42:15",
+     "errorStatus": null,
+     "invoices": [
+       {
+         "euid": "019df254-acd6-723c-a1a9-09516b85af93",
+         "statusCode": "07",
+         "statusName": "Сторнирана",
+               "docNumber": "e6e70a12-fdbe-4542-8",
+               "docDate": "2026-05-04",
+               "docDeliveryDate": "2026-05-25",
+               "docNetAmount": 1500,
+               "docVatAmount": 270,
+    ​          "docGrossAmountR": 1770,
+    ​          "docAvansAmount": 100,
+    ​          "docFinalAmount": 1670,
+               "sellerTin": "4030995135699",
+            ​ "buyerTin": "4030995135699",
+            ​ "senderTin": "",
+            ​ "receiverTin": ""
+            },
+            {
+               "euid": "019df256-880a-701c-86ef-7434fe8a2c2f",
+               "statusCode": "07",
+               "statusName": "Сторнирана",
+               "docNumber": "ded582d1-8e64-4332-8",
+               "docDate": "2026-05-04",
+               "docDeliveryDate": "2026-05-25",
+               "docNetAmount": 1500,
+               "docVatAmount": 270,
+    ​          "docGrossAmountR": 1770,
+    ​          "docAvansAmount": 100,
+    ​          "docFinalAmount": 1670,
+               "sellerTin": "4030995135699",
+            ​ "buyerTin": "4030995135699",
+            ​ "senderTin": "",
+            ​ "receiverTin": ""
+            }
+        ]
+}
+
+        ●​ POST - /api/v1/documents/purchase-invoice/current-status - Добиј моментален
+           статус на влезна фактура
+
+             Request Headers:
+                ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+                ●​ `X-EDB`     ​ // Даночен број на компанијата
+                ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+             Request Body (signed as JWS):
+{​
+        "requestTimestamp": "2025-11-19T12:00:00",​
+        "euid" : "018afa8c-b364-7a58-b54d-901904a094b3"​
+}
+
+             Response:
+{
+        "success": true,
+     "createdDate": "2026-05-26T09:42:15",
+     "errorStatus": null,
+     "docStatus": {
+       "euid": "019df254-acd6-723c-a1a9-09516b85af93",
+       "statusCode": "03",
+       "statusName": "Прифатена",
+       "docNumber": "e6e70a12-fdbe-4542-8",
+       "docDate": "2026-05-20",
+       "docDeliveryDate": "2026-05-20",
+       "docNetAmount": 1500,
+       "docVatAmount": 270,
+       "docGrossAmountR": 1770,
+       "docAvansAmount": 0,
+       "docFinalAmount": 1770,
+       "sellerTin": "4030995135699",
+       "buyerTin": "4030995135699",
+       "senderTin": "",
+       "receiverTin": ""
+     }
+}
+
+
+
+Генерирање на PDF за влезна фактура
+
+     ●​ POST - /api/v1/documents/purchase-invoice/pdf – Генерирање на PDF (Base64) за
+        влезна фактура
+
+        Привилегија: DP (Превземање на ПДФ)
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "euid": "string"​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+     "pdfBase64": "string"​
+}
+Листа на сите промени на влезни фактури
+
+     ●​ POST - /api/v1/documents/purchase-invoice/changes – Добиј листа на сите промени
+        на влезни фактури за одреден ден
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2025-11-19T12:00:00",​
+     "date": "2025-12-25T13:01:43.317"​
+}
+
+        Response:
+{
+       "success": true,
+       "createdDate": "2026-06-19T09:32:42",
+       "errorStatus": null,
+       "statusHistory": [
+       ​{
+               "euid": "019d71d6-205e-713a-a089-e1f845d19a1b",
+               "oldStatus": {
+                   "code": "01",
+                   "name": "Испратена (Нова)"
+               },
+               "newStatus": {
+                   "code": "04",
+                   "name": "Автоматски прифатена"
+               },
+               "timestamp": "2026-04-14T22:00:00",
+               "comment": "Document auto accept after expiration date",
+               "cancelComment": null,
+               "voidComment": null,
+               "voidReasonCode": null,
+               "voidReason": null,
+               "rejectReasonCode": null,
+               "rejectReason": null
+           }
+       ]
+}
+
+
+
+ДДВ тотали за Влезни документи
+     ●​ POST - /api/v1/documents/purchase-vat-totals – Ги зачувува вкупните износи на ДДВ
+        при набавка, групирани според стапката на ДДВ и даночниот индикатор за ДДВ при
+        набавка.
+       Request Headers:
+          ●​ `X-EUJP-ID`          // Единствен идентификатор на компанијата EUJP-ID
+          ●​ `X-EDB`     ​ // Даночен број на компанијата
+          ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+       Request Body (signed as JWS):
+{
+    "requestTimestamp": "2026-07-13T09:30:00Z",
+    "euid": "5b0d2f0d-56f4-4f90-8fd3-4f74c5f8d0d",
+    "purchaseVatTotals": [
+      {
+         "purchaseVatTaxIndicator": "FULL",
+         "vatCode": "A",
+         "vatPercent": 18,
+         "vatTaxableAmount": 1000,
+         "vatAmount": 180,
+         "vatTotalAmount": 1180
+      },
+      {
+         "purchaseVatTaxIndicator": "PARTIAL",
+         "vatCode": "A",
+         "vatPercent": 5,
+         "vatTaxableAmount": 200,
+         "vatAmount": 10,
+         "vatTotalAmount": 210
+      }
+    ]
+}
+
+       Response:
+{
+    "requestTimestamp": "2026-07-13T09:30:00Z",
+    "success": true,
+    "createdDate": "2025-10-21T07:00:00",
+    "errorStatus": null,
+    "euid": "5b0d2f0d-56f4-4f90-8fd3-4f74c5f8d0d",
+    "purchaseVatTotals": [
+      {
+         "purchaseVatTaxIndicator": "FULL",
+         "vatCode": "A",
+         "vatPercent": 18,
+         "vatTaxableAmount": 1000,
+         "vatAmount": 180,
+         "vatTotalAmount": 1180
+      },
+      {
+         "purchaseVatTaxIndicator": "PARTIAL",
+         "vatCode": "A",
+         "vatPercent": 5,
+             "vatTaxableAmount": 200,
+             "vatAmount": 10,
+             "vatTotalAmount": 210
+         }
+     ]
+}
+
+
+
+JSON за излезна фактура
+
+     ●​ POST - /api/v1/documents/sales-invoice/payload – Добиј JSON за влезна фактуа по
+        euid
+
+             Привилегија: RD (Преземи json за документ)
+
+             Request Headers:
+                ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+                ●​ `X-EDB`     ​ // Даночен број на компанијата
+                ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+             Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",
+     "euid": "018afa8c-b364-7a58-b54d-901904a094b3" ​
+}
+
+             Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+     "payload": "string"​
+}
+
+
+
+JSON за излезни фактури по листа на euid
+
+     ●​ POST - /api/v1/documents/sales-invoice/payload/list – Добиј JSON за излезни
+        фактури по листа на euid
+
+             Привилегија: RD (Преземи json за документ)
+
+             Request Headers:
+                ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+                ●​ `X-EDB`     ​ // Даночен број на компанијата
+                ●​ X-SERIAL-NUMBER // Сериски број на сертификат
+
+             Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",
+     "euids": ["018afa8c-b364-7a58-b54d-901904a094b3"] ​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+     "invoices": [
+        {
+          "euid": "string",
+          "payload": "string"
+        }
+     ]​
+}
+
+
+
+JSON за излезни фактури во одреден временски опсег
+
+     ●​ POST - /api/v1/documents/sales-invoice/payload/date-range – Добиј JSON за
+        излезни фактури во одреден временски опсег
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER // Сериски број на сертификат
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",
+     "dateFrom": "2026-05-01",
+     "dateTo":"2026-06-01" ​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+     "invoices": [
+        {
+          "euid": "string",
+          "payload": "string"
+        }
+     ]​
+}
+
+
+
+JSON за влезна фактура
+     ●​ POST - /api/v1/documents/purchase-invoice/payload – Добиј JSON за излезна фактуа
+        по euid
+
+        Привилегија: RD (Преземи json за документ)
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",
+     "euid": "018afa8c-b364-7a58-b54d-901904a094b3" ​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+     "payload": "string"​
+}
+
+
+
+JSON листа за влезни фактури по листа на euid
+
+     ●​ POST - /api/v1/documents/purchase-invoice/payload/list – Добиј JSON листа за
+        влезни фактури по листа на euid
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",
+     "euids": ["018afa8c-b364-7a58-b54d-901904a094b3"] ​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+     "invoices": [
+       {
+         "euid": "string",
+         "payload": "string"
+       }
+     ]​
+}
+
+
+
+JSON листа за влезни фактури по временски опсег
+
+     ●​ POST - /api/v1/documents/purchase-invoice/payload/date-range – Добиј JSON листа
+        за влезни фактури по временски опсег
+
+          Request Headers:
+             ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+             ●​ `X-EDB`     ​ // Даночен број на компанијата
+             ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+          Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",
+     "dateFrom": "2026-05-01",
+     "dateTo":"2026-06-01" ​
+}
+
+          Response:
+{
+     "success": true,
+     "createdDate": "2026-05-26T09:42:15",
+     "errorStatus": null,
+     "invoices": [
+       {
+          "euid": "string",
+          "payload": "string"
+       },
+       {
+          "euid": "string",
+          "payload": "string"
+       }
+     ]
+}
+
+
+
+Листа на статуси за излезни фактури во одреден временски опсег
+
+     ●​ POST - /api/v1/documents/purchase-invoice/invoices-status – Добиј листа на статуси
+        за излезни фактури во одреден временски опсег
+
+          Request Headers:
+             ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+             ●​ `X-EDB`     ​ // Даночен број на компанијата
+             ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",
+     "dateFrom": "2026-05-01",
+     "dateTo":"2026-06-01" ​
+}
+
+        Response:
+{​
+     "success": true,​
+     "createdDate": "2025-10-21T07:00:00",​
+     "invoices": [
+        {
+        "euid": "019df254-acd6-723c-a1a9-09516b85af93",
+        "statusCode": "03",
+        "statusName": "Прифатена",
+        "docNumber": "e6e70a12-fdbe-4542-8",
+        "docDate": "2026-05-20",
+        "docDeliveryDate": "2026-05-20",
+        "docNetAmount": 1500,
+        "docVatAmount": 270,
+        "docGrossAmountR": 1770,
+        "docAvansAmount": 0,
+        "docFinalAmount": 1770,
+        "sellerTin": "4030995135699",
+        "buyerTin": "4030995135699",
+        "senderTin": "",
+        "receiverTin": ""
+     }
+     ]​
+}
+
+
+
+     ●​ POST - /api/v1/documents/invoice – Зачувај фактура во електронска форма (ASiC
+        container)
+
+        Привилегија: DA (Преземање на ASiC container)
+
+        Request Headers:
+           ●​ `X-EUJP-ID`   // Единствен идентификатор на компанијата EUJP-ID
+           ●​ `X-EDB`     ​ // Даночен број на компанијата
+           ●​ X-SERIAL-NUMBER​ // Сериски број на сертификат со кој се потпишува
+
+        Request Body (signed as JWS):
+{​
+     "requestTimestamp": "2026-01-05T12:00:00",
+     "euid": "018afa8c-b364-7a58-b54d-901904a094b3" ​
+}
+
+        Response:
+asics file
+
