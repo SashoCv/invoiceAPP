@@ -25,7 +25,7 @@ class AccessController extends Controller
         return Inertia::render('Settings/Access', [
             'granted' => DB::table('account_access')->join('users', 'users.id', '=', 'account_access.accountant_id')
                 ->where('owner_id', $request->user()->id)->get(['account_access.id', 'users.name', 'users.email', 'account_access.role', 'account_access.created_at']),
-            'companies' => $this->companies($owner->id),
+            'accessCompanies' => $this->companies($owner->id),
         ]);
     }
 

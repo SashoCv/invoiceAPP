@@ -20,4 +20,9 @@ return [
     'back' => 'Back to my account',
     'company' => 'Company',
     'remove' => 'Remove',
+    'role_accountant_desc' => 'Enters and edits documents, entries, payroll and VAT. Every change is logged under their name.',
+    'role_readonly_desc' => 'Sees documents and reports but cannot change anything.',
+    'email_hint' => 'The accountant must already have their own Fynvo account with this e-mail.',
+    'none_hint' => 'Enter your accountant\'s e-mail above to give them access to your company.',
+    'since' => 'since',
 ];
