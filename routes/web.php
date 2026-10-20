@@ -371,6 +371,7 @@ Route::middleware('auth')->group(function () {
     // Изводи: увоз, автоматско поврзување, распределба
     Route::controller(\App\Http\Controllers\BankStatementController::class)->group(function () {
         Route::get('bank-statements', 'index')->name('bank-statements.index');
+        Route::post('bank-statements/preview', 'preview')->name('bank-statements.preview');
         Route::post('bank-statements/import', 'import')->name('bank-statements.import');
         Route::get('bank-statements/{bankStatement}', 'show')->name('bank-statements.show');
         Route::put('bank-statements/{bankStatement}', 'update')->name('bank-statements.update');

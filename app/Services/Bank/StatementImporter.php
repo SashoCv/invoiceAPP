@@ -15,6 +15,18 @@ class StatementImporter
     {
     }
 
+    /** Bank's own id of the line, or a fingerprint of it — so the same line is never imported twice */
+    public static function externalId(?BankAccount $account, array $t): string
+    {
+        return $t['external_id'] ?: md5(implode('|', [$account?->id, $t['date'], $t['type'], $t['amount'], $t['account'], $t['reference'], $t['purpose']]));
+    }
+
+    public static function exists(User $user, ?BankAccount $account, string $externalId): bool
+    {
+        return BankTransaction::where('user_id', $user->id)->where('external_id', $externalId)
+            ->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->exists();
+    }
+
     /** @return array{statement: BankStatement, imported: int, duplicates: int, matched: int, suggested: int} */
     public function import(User $user, ?BankAccount $account, array $parsed, string $source, ?string $fileName = null): array
     {
@@ -43,10 +55,8 @@ class StatementImporter
 
             $counts = ['imported' => 0, 'duplicates' => 0, 'matched' => 0, 'suggested' => 0];
             foreach ($parsed['transactions'] as $t) {
-                $externalId = $t['external_id'] ?: md5(implode('|', [$account?->id, $t['date'], $t['type'], $t['amount'], $t['account'], $t['reference'], $t['purpose']]));
-                $exists = BankTransaction::where('user_id', $user->id)->where('external_id', $externalId)
-                    ->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->exists();
-                if ($exists) {
+                $externalId = self::externalId($account, $t);
+                if (self::exists($user, $account, $externalId)) {
                     $counts['duplicates']++;
                     continue;
                 }

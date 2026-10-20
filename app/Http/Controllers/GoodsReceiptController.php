@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\GoodsReceipt;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Inertia\Inertia;
@@ -30,10 +31,29 @@ class GoodsReceiptController extends Controller implements HasMiddleware
         if ($request->filled('date_to')) {
             $query->where('date', '<=', $request->input('date_to'));
         }
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+            $query->where(fn ($q) => $q->where('receipt_number', 'like', "%{$search}%")
+                ->orWhere('notes', 'like', "%{$search}%")
+                ->orWhereHas('supplier', fn ($c) => $c->where('company', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%")));
+        }
+
+        // Counts and value per type, over the date / search filters
+        $byType = (clone $query)->toBase()->selectRaw("COALESCE(type, 'purchase') as type, COUNT(*) as cnt, SUM(total_cost) as total")
+            ->groupBy(DB::raw("COALESCE(type, 'purchase')"))->get()->keyBy('type');
+        $typeCounts = ['all' => (int) $byType->sum('cnt')] + collect(GoodsReceipt::TYPES)->mapWithKeys(fn ($t) => [$t => (int) ($byType[$t]->cnt ?? 0)])->all();
+
+        if ($request->filled('type')) {
+            $request->input('type') === 'purchase'
+                ? $query->where(fn ($q) => $q->where('type', 'purchase')->orWhereNull('type'))
+                : $query->where('type', $request->input('type'));
+        }
 
         $totalFiltered = (clone $query)->sum('total_cost');
 
         $receipts = $query
+            ->with(['supplier:id,name,company', 'incomingInvoice:id,invoice_number', 'invoice:id,invoice_number'])
+            ->withCount('movements')
             ->orderByDesc('date')
             ->orderByDesc('created_at')
             ->paginate(15)
@@ -42,9 +62,13 @@ class GoodsReceiptController extends Controller implements HasMiddleware
         return Inertia::render('Inventory/GoodsReceipts/Index', [
             'receipts' => $receipts,
             'totalCost' => round((float) $totalFiltered, 2),
+            'typeCounts' => $typeCounts,
+            'purchaseTotal' => round((float) ($byType['purchase']->total ?? 0), 2),
             'filters' => [
                 'date_from' => $request->input('date_from', ''),
                 'date_to' => $request->input('date_to', ''),
+                'search' => $request->input('search', ''),
+                'type' => $request->input('type', ''),
             ],
         ]);
     }
@@ -235,7 +259,7 @@ class GoodsReceiptController extends Controller implements HasMiddleware
         }
 
         $movements = $goodsReceipt->movements()->with('article:id,name,unit')->get();
-        $goodsReceipt->load('invoice:id,invoice_number');
+        $goodsReceipt->load(['invoice:id,invoice_number', 'supplier:id,name,company', 'incomingInvoice:id,invoice_number,date']);
 
         return Inertia::render('Inventory/GoodsReceipts/Show', [
             'receipt' => $goodsReceipt,

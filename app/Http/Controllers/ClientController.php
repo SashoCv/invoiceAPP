@@ -32,8 +32,27 @@ class ClientController extends Controller implements HasMiddleware
 
     public function index(Request $request): Response
     {
-        $query = $request->user()->clients()
-            ->withCount(['invoices', 'proformaInvoices', 'contracts']);
+        $user = $request->user();
+        $today = now()->toDateString();
+        // Open receivable / overdue part / payable per partner, in MKD (foreign currencies follow below)
+        $openInvoices = fn (bool $overdue) => DB::table('invoices')->whereColumn('invoices.client_id', 'clients.id')
+            ->where('invoices.user_id', $user->id)->whereNull('invoices.deleted_at')
+            ->whereNotIn('invoices.status', ['draft', 'cancelled', 'paid'])->whereRaw("COALESCE(invoices.currency, 'MKD') = 'MKD'")
+            ->when($overdue, fn ($q) => $q->where('invoices.due_date', '<', $today))
+            ->selectRaw('COALESCE(SUM(GREATEST(invoices.total - COALESCE(invoices.paid_amount, 0), 0)), 0)');
+        $query = $user->clients()
+            ->withCount('invoices')
+            ->addSelect([
+                'receivable' => $openInvoices(false),
+                'overdue' => $openInvoices(true),
+                'payable' => DB::table('incoming_invoices')->whereColumn('incoming_invoices.client_id', 'clients.id')
+                    ->where('incoming_invoices.user_id', $user->id)->where('incoming_invoices.status', '!=', 'paid')
+                    ->whereRaw("COALESCE(incoming_invoices.currency, 'MKD') = 'MKD'")
+                    ->selectRaw('COALESCE(SUM(incoming_invoices.amount - COALESCE(incoming_invoices.paid_amount, 0)), 0)'),
+                'last_invoice_at' => DB::table('invoices')->whereColumn('invoices.client_id', 'clients.id')
+                    ->where('invoices.user_id', $user->id)->whereNull('invoices.deleted_at')->where('invoices.status', '!=', 'draft')
+                    ->selectRaw('MAX(invoices.issue_date)'),
+            ]);
 
         // Search by name, company, email, or tax number
         if ($request->filled('search')) {
@@ -46,6 +65,20 @@ class ClientController extends Controller implements HasMiddleware
             });
         }
 
+        // Filter by city
+        if ($request->filled('city')) {
+            $query->where('city', $request->city);
+        }
+
+        // Counts per tab over the search / city filters
+        $tabBase = (clone $query)->toBase();
+        $tabBase->columns = null;
+        $tabBase->bindings['select'] = [];
+        $tabCounts = $tabBase->selectRaw("COUNT(*) as all_count,
+                SUM(partner_type IN ('customer', 'both')) as customers,
+                SUM(partner_type IN ('supplier', 'both')) as suppliers,
+                SUM(kind = 'individual') as individuals")->first();
+
         // Табови: купувачи / добавувачи / физички лица
         match ($request->get('type')) {
             'customers' => $query->whereIn('partner_type', ['customer', 'both']),
@@ -54,15 +87,10 @@ class ClientController extends Controller implements HasMiddleware
             default => null,
         };
 
-        // Filter by city
-        if ($request->filled('city')) {
-            $query->where('city', $request->city);
-        }
-
         // Sorting
         $sortBy = $request->get('sort', 'company');
         $sortDir = $request->get('dir', 'asc');
-        $allowedSorts = ['name', 'company', 'city', 'created_at'];
+        $allowedSorts = ['name', 'company', 'city', 'created_at', 'receivable', 'payable', 'last_invoice_at'];
         if (in_array($sortBy, $allowedSorts)) {
             $query->orderBy($sortBy, $sortDir === 'desc' ? 'desc' : 'asc');
         }
@@ -77,12 +105,41 @@ class ClientController extends Controller implements HasMiddleware
 
         $archivedCount = $request->user()->clients()->onlyTrashed()->count();
 
+        // Open amounts in foreign currencies for the clients on this page
+        $foreign = DB::table('invoices')->where('user_id', $user->id)->whereNull('deleted_at')
+            ->whereIn('client_id', $clients->pluck('id'))->whereNotIn('status', ['draft', 'cancelled', 'paid'])
+            ->whereRaw("COALESCE(currency, 'MKD') <> 'MKD'")
+            ->selectRaw('client_id, currency, SUM(GREATEST(total - COALESCE(paid_amount, 0), 0)) as open')
+            ->groupBy('client_id', 'currency')->havingRaw('open > 0.009')->get()->groupBy('client_id');
+        $clients->getCollection()->transform(function ($c) use ($foreign) {
+            $c->setAttribute('foreign_open', ($foreign[$c->id] ?? collect())->map(fn ($r) => ['currency' => $r->currency, 'open' => round((float) $r->open, 2)])->values());
+
+            return $c;
+        });
+
+        // Totals over all partners (MKD)
+        $totals = [
+            'receivable' => round((float) DB::table('invoices')->where('user_id', $user->id)->whereNull('deleted_at')
+                ->whereNotIn('status', ['draft', 'cancelled', 'paid'])->whereRaw("COALESCE(currency, 'MKD') = 'MKD'")
+                ->sum(DB::raw('GREATEST(total - COALESCE(paid_amount, 0), 0)')), 2),
+            'overdue' => round((float) DB::table('invoices')->where('user_id', $user->id)->whereNull('deleted_at')
+                ->whereNotIn('status', ['draft', 'cancelled', 'paid'])->whereRaw("COALESCE(currency, 'MKD') = 'MKD'")
+                ->where('due_date', '<', $today)->sum(DB::raw('GREATEST(total - COALESCE(paid_amount, 0), 0)')), 2),
+            'payable' => round((float) DB::table('incoming_invoices')->where('user_id', $user->id)->where('status', '!=', 'paid')
+                ->whereRaw("COALESCE(currency, 'MKD') = 'MKD'")->sum(DB::raw('amount - COALESCE(paid_amount, 0)')), 2),
+            'debtors' => DB::table('invoices')->where('user_id', $user->id)->whereNull('deleted_at')
+                ->whereNotIn('status', ['draft', 'cancelled', 'paid'])->whereRaw('total - COALESCE(paid_amount, 0) > 0.009')
+                ->distinct()->count('client_id'),
+        ];
+
         // Get unique cities for filter dropdown
         $cities = $request->user()->clients()->whereNotNull('city')->distinct()->pluck('city')->sort();
 
         return Inertia::render('Clients/Index', [
             'clients' => $clients,
             'archivedCount' => $archivedCount,
+            'tabCounts' => array_map('intval', (array) $tabCounts),
+            'totals' => $totals,
             'cities' => $cities->values()->all(),
             'filters' => $request->only(['search', 'city', 'per_page', 'sort', 'dir', 'type']),
         ]);

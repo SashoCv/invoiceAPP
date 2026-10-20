@@ -44,43 +44,33 @@ class InvoiceController extends Controller implements HasMiddleware
             $query->onlyTrashed();
         }
 
-        // Filter by invoice number (search in formatted number parts)
-        if ($request->filled('invoice')) {
-            $search = $request->invoice;
-            $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', '%' . $search . '%')
-                  ->orWhere('invoice_prefix', 'like', '%' . $search . '%')
-                  ->orWhere('invoice_sequence', 'like', '%' . $search . '%');
-            });
-        }
+        self::applyListFilters($query, $request);
 
-        // Filter by client
-        if ($request->filled('client')) {
-            $query->where('client_id', $request->client);
-        }
+        // Counts per quick filter, over the other filters (so the tabs show what each would list)
+        $today = now()->toDateString();
+        $counts = $showDeleted ? [] : (clone $query)->toBase()
+            ->selectRaw("COUNT(*) as all_count,
+                SUM(status = 'draft') as draft,
+                SUM(status NOT IN ('draft', 'cancelled', 'paid') AND total - COALESCE(paid_amount, 0) > 0.009) as open,
+                SUM(status NOT IN ('draft', 'cancelled', 'paid') AND total - COALESCE(paid_amount, 0) > 0.009 AND due_date < ?) as due,
+                SUM(status = 'paid') as paid,
+                SUM(status = 'cancelled') as cancelled", [$today])
+            ->first();
 
-        // Filter by status
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
+        self::applyStatusFilter($query, $request->input('status'));
 
-        // Filter by date range (format: d.m.Y)
-        if ($request->filled('date_from')) {
-            try {
-                $dateFrom = \Carbon\Carbon::createFromFormat('d.m.Y', $request->date_from);
-                $query->whereDate('issue_date', '>=', $dateFrom);
-            } catch (\Exception $e) {
-                // Invalid date format, ignore filter
-            }
-        }
-        if ($request->filled('date_to')) {
-            try {
-                $dateTo = \Carbon\Carbon::createFromFormat('d.m.Y', $request->date_to);
-                $query->whereDate('issue_date', '<=', $dateTo);
-            } catch (\Exception $e) {
-                // Invalid date format, ignore filter
-            }
-        }
+        // Totals of the listed invoices per currency; an invoice marked paid counts as fully collected
+        $summary = $showDeleted ? [] : (clone $query)->toBase()->reorder()
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->selectRaw("COALESCE(currency, 'MKD') as currency, COUNT(*) as cnt, SUM(total) as invoiced,
+                SUM(CASE WHEN status = 'paid' THEN total ELSE LEAST(total, COALESCE(paid_amount, 0)) END) as paid,
+                SUM(CASE WHEN status <> 'paid' AND due_date < ? THEN GREATEST(total - COALESCE(paid_amount, 0), 0) ELSE 0 END) as overdue", [$today])
+            ->groupBy('currency')->orderByDesc('cnt')->get()
+            ->map(fn ($r) => [
+                'currency' => $r->currency, 'count' => (int) $r->cnt,
+                'invoiced' => round((float) $r->invoiced, 2), 'paid' => round((float) $r->paid, 2),
+                'open' => round((float) $r->invoiced - (float) $r->paid, 2), 'overdue' => round((float) $r->overdue, 2),
+            ])->values();
 
         // Sorting
         $sortBy = $request->get('sort', 'created_at');
@@ -102,8 +92,60 @@ class InvoiceController extends Controller implements HasMiddleware
             'invoices' => $invoices,
             'clients' => $clients,
             'showDeleted' => $showDeleted,
+            'summary' => $summary,
+            'counts' => $counts ? array_map('intval', (array) $counts) : null,
             'filters' => $request->only(['invoice', 'client', 'status', 'date_from', 'date_to', 'per_page', 'sort', 'dir']),
         ]);
+    }
+
+    /** Search, client and date filters of the invoice list (shared with the CSV export) */
+    public static function applyListFilters($query, Request $request): void
+    {
+        if ($request->filled('invoice')) {
+            $search = $request->invoice;
+            $query->where(function ($q) use ($search) {
+                $q->where('invoice_number', 'like', '%' . $search . '%')
+                  ->orWhere('invoice_prefix', 'like', '%' . $search . '%')
+                  ->orWhere('invoice_sequence', 'like', '%' . $search . '%');
+            });
+        }
+
+        if ($request->filled('client')) {
+            $query->where('client_id', $request->client);
+        }
+
+        // d.m.Y from older links, Y-m-d from the date inputs
+        foreach (['date_from' => '>=', 'date_to' => '<='] as $param => $op) {
+            if ($request->filled($param) && ($date = self::parseFilterDate($request->input($param)))) {
+                $query->whereDate('issue_date', $op, $date);
+            }
+        }
+    }
+
+    /** Status filter; 'open' (not yet collected) and 'due' (past the due date) are derived */
+    public static function applyStatusFilter($query, ?string $status): void
+    {
+        if (!$status) {
+            return;
+        }
+        $open = fn ($q) => $q->whereNotIn('status', ['draft', 'cancelled', 'paid'])->whereRaw('total - COALESCE(paid_amount, 0) > 0.009');
+        match ($status) {
+            'open' => $open($query),
+            'due' => $open($query)->where('due_date', '<', now()->toDateString()),
+            default => $query->where('status', $status),
+        };
+    }
+
+    private static function parseFilterDate(string $value): ?string
+    {
+        foreach (['Y-m-d', 'd.m.Y'] as $format) {
+            try {
+                return \Carbon\Carbon::createFromFormat($format, $value)->toDateString();
+            } catch (\Exception) {
+            }
+        }
+
+        return null;
     }
 
     public function create(Request $request): Response

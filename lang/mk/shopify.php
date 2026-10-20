@@ -161,4 +161,12 @@ return [
     'audit_import_all_confirm' => 'Да се внесат сите :count нарачки и да се одземе залихата? Ова трае околу половина секунда по нарачка.',
     'audit_imported_all' => 'Внесени се :count нарачки.',
     'audit_import_failed' => 'Не успеаја: :list',
+    'best_month' => 'Најдобар месец',
+    'repeat_customers' => 'повторни',
+    'items_per_order' => 'ставки по нарачка',
+    'sales_by_month' => 'Продажба по месеци',
+    'sales_by_month_hint' => 'Вкупен износ на нарачките во секој месец',
+    'unmapped_warning' => ':count производи од Shopify не се поврзани со артикл — за нив не се одзема залиха од магацин.',
+    'map_products' => 'Поврзи производи',
+    'repeat' => 'повторен',
 ];

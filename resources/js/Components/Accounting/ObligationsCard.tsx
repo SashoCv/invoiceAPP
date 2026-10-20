@@ -29,8 +29,8 @@ export default function ObligationsCard({ obligations, vatThreshold }: { obligat
     };
 
     return (
-        <div className="mb-8 grid gap-6 lg:grid-cols-3">
-            <div className={cn('rounded-xl border bg-white p-5', vatThreshold ? 'lg:col-span-2' : 'lg:col-span-3')}>
+        <div className="grid gap-6 lg:grid-cols-3">
+            <div className={cn('min-w-0 rounded-xl border border-gray-200 bg-white p-5', vatThreshold ? 'lg:col-span-2' : 'lg:col-span-3')}>
                 <div className="mb-3 flex items-center gap-2">
                     <CalendarClock className="h-5 w-5 text-blue-600" />
                     <h2 className="font-semibold text-gray-900">{t('books.obligations_title')}</h2>
@@ -65,7 +65,7 @@ export default function ObligationsCard({ obligations, vatThreshold }: { obligat
                 )}
             </div>
             {vatThreshold && (
-                <div className="rounded-xl border bg-white p-5">
+                <div className="min-w-0 rounded-xl border border-gray-200 bg-white p-5">
                     <h2 className="mb-3 font-semibold text-gray-900">{t('vat.meter_title')}</h2>
                     <VatMeter threshold={vatThreshold} compact />
                     <Link href="/settings/tax" className="mt-3 inline-block text-sm text-blue-600 hover:underline">{t('vat.title')} →</Link>

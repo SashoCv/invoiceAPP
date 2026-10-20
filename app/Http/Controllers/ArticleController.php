@@ -33,7 +33,9 @@ class ArticleController extends Controller implements HasMiddleware
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', '%' . $search . '%')
-                  ->orWhere('description', 'like', '%' . $search . '%');
+                  ->orWhere('description', 'like', '%' . $search . '%')
+                  ->orWhere('code', 'like', '%' . $search . '%')
+                  ->orWhere('sku', 'like', '%' . $search . '%');
             });
         }
 
@@ -41,6 +43,9 @@ class ArticleController extends Controller implements HasMiddleware
         if ($request->filled('status')) {
             $query->where('is_active', $request->status === 'active');
         }
+
+        // Counts per type tab over the search / status filters
+        $typeCounts = (clone $query)->toBase()->selectRaw("COUNT(*) as all_count, SUM(type = 'product') as product, SUM(type = 'service') as service")->first();
 
         // Filter by type (product/service)
         if ($request->filled('type')) {
@@ -50,7 +55,7 @@ class ArticleController extends Controller implements HasMiddleware
         // Sorting
         $sortBy = $request->get('sort', 'name');
         $sortDir = $request->get('dir', 'asc');
-        $allowedSorts = ['name', 'price', 'tax_rate', 'created_at'];
+        $allowedSorts = ['name', 'price', 'tax_rate', 'created_at', 'stock_quantity', 'code'];
         if (in_array($sortBy, $allowedSorts)) {
             $query->orderBy($sortBy, $sortDir === 'desc' ? 'desc' : 'asc');
         }
@@ -62,6 +67,7 @@ class ArticleController extends Controller implements HasMiddleware
 
         return Inertia::render('Articles/Index', [
             'articles' => $articles,
+            'typeCounts' => array_map('intval', (array) $typeCounts),
             'filters' => $request->only(['search', 'status', 'type', 'per_page', 'sort', 'dir']),
         ]);
     }

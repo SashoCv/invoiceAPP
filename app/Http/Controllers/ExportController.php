@@ -14,41 +14,8 @@ class ExportController extends Controller
     {
         $query = $request->user()->invoices()->with('client');
 
-        // Reuse filter logic from InvoiceController::index
-        if ($request->filled('invoice')) {
-            $search = $request->invoice;
-            $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', '%' . $search . '%')
-                  ->orWhere('invoice_prefix', 'like', '%' . $search . '%')
-                  ->orWhere('invoice_sequence', 'like', '%' . $search . '%');
-            });
-        }
-
-        if ($request->filled('client')) {
-            $query->where('client_id', $request->client);
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('date_from')) {
-            try {
-                $dateFrom = Carbon::createFromFormat('d.m.Y', $request->date_from);
-                $query->whereDate('issue_date', '>=', $dateFrom);
-            } catch (\Exception $e) {
-                // Invalid date format, ignore filter
-            }
-        }
-
-        if ($request->filled('date_to')) {
-            try {
-                $dateTo = Carbon::createFromFormat('d.m.Y', $request->date_to);
-                $query->whereDate('issue_date', '<=', $dateTo);
-            } catch (\Exception $e) {
-                // Invalid date format, ignore filter
-            }
-        }
+        InvoiceController::applyListFilters($query, $request);
+        InvoiceController::applyStatusFilter($query, $request->input('status'));
 
         $invoices = $query->orderBy('created_at', 'desc')->get();
 

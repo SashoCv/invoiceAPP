@@ -5,8 +5,12 @@ export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
 }
 
+// Chrome ships without Macedonian locale data and silently falls back to en-US ("1,493.50").
+// German uses the same separators as Macedonian (1.493,50), so it stands in when mk is missing.
+const NUMBER_LOCALE = Intl.NumberFormat.supportedLocalesOf(['mk-MK']).length ? 'mk-MK' : 'de-DE';
+
 export function formatCurrency(amount: number, currency: string = 'MKD'): string {
-    return new Intl.NumberFormat('mk-MK', {
+    return new Intl.NumberFormat(NUMBER_LOCALE, {
         style: 'currency',
         currency: currency,
         minimumFractionDigits: 2,
@@ -21,8 +25,14 @@ export function formatDate(date: string): string {
     return `${day}.${month}.${year}`;
 }
 
+/** dd.mm.yyyy HH:mm in local time, independent of the browser's locale data */
+export function formatDateTime(date: string): string {
+    const d = new Date(date);
+    return `${formatDate(date)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export function formatNumber(num: number, decimals: number = 2): string {
-    return new Intl.NumberFormat('mk-MK', {
+    return new Intl.NumberFormat(NUMBER_LOCALE, {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
     }).format(num);

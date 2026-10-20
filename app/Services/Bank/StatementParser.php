@@ -17,19 +17,25 @@ use RuntimeException;
  */
 class StatementParser
 {
-    public function parse(string $contents, string $fileName = ''): array
+    /** Columns a CSV export can be mapped to (index into the row, or null) */
+    public const CSV_FIELDS = ['date', 'amount', 'debit', 'credit', 'name', 'account', 'tax', 'reference', 'purpose', 'id'];
+
+    /**
+     * @param array<string, int|null>|null $mapping CSV only: column chosen per field, overriding the guess
+     */
+    public function parse(string $contents, string $fileName = '', ?array $mapping = null): array
     {
         $contents = $this->toUtf8($contents);
         $trimmed = ltrim($contents);
 
         if (str_starts_with($trimmed, '<') && str_contains($contents, 'BkToCstmrStmt')) {
-            return $this->camt053($contents);
+            return ['format' => 'camt053'] + $this->camt053($contents);
         }
         if (preg_match('/^:20:|\n:20:|\{4:/', $contents) && str_contains($contents, ':61:')) {
-            return $this->mt940($contents);
+            return ['format' => 'mt940'] + $this->mt940($contents);
         }
-        if (str_ends_with(strtolower($fileName), '.csv') || substr_count(strtok($contents, "\n") ?: '', ';') + substr_count(strtok($contents, "\n") ?: '', ',') >= 3) {
-            return $this->csv($contents);
+        if (preg_match('/\.(csv|xlsx?|ods)$/i', $fileName) || substr_count(strtok($contents, "\n") ?: '', ';') + substr_count(strtok($contents, "\n") ?: '', ',') >= 3) {
+            return ['format' => 'csv'] + $this->csv($contents, $mapping);
         }
 
         throw new RuntimeException(__('bank.unknown_format'));
@@ -151,7 +157,7 @@ class StatementParser
         return $result;
     }
 
-    private function csv(string $text): array
+    private function csv(string $text, ?array $mapping = null): array
     {
         $lines = array_values(array_filter(preg_split('/\r\n|\n|\r/', $text), fn ($l) => trim($l) !== ''));
         $delimiter = substr_count($lines[0] ?? '', ';') >= substr_count($lines[0] ?? '', ',') ? ';' : ',';
@@ -161,14 +167,14 @@ class StatementParser
         $headerIndex = null;
         foreach ($rows as $i => $r) {
             $joined = mb_strtolower(implode('|', $r));
-            if (preg_match('/датум|date/u', $joined) && preg_match('/износ|amount|должи|побарува|debit|credit|прилив|одлив/u', $joined)) {
+            if (preg_match('/датум|date/u', $joined) && preg_match('/износ|amount|должи|побарува|debit|credit|прилив|одлив|задолж|одобр|исплат|уплат/u', $joined)) {
                 $headerIndex = $i;
                 break;
             }
         }
-        if ($headerIndex === null) {
-            throw new RuntimeException(__('bank.csv_no_header'));
-        }
+        // Not recognised: the first row is taken as the header — guessed columns are offered for correcting
+        $recognised = $headerIndex !== null;
+        $headerIndex ??= 0;
 
         $find = function (array $patterns) use ($rows, $headerIndex) {
             foreach ($rows[$headerIndex] as $i => $h) {
@@ -183,15 +189,27 @@ class StatementParser
         $col = [
             'date' => $find(['/датум на (валута|книжење)/u', '/^датум/u', '/date/']),
             'amount' => $find(['/^износ/u', '/amount/']),
-            'debit' => $find(['/должи|одлив|debit|исплата/u']),
-            'credit' => $find(['/побарува|прилив|credit|уплата/u']),
-            'name' => $find(['/назив|налогодав|примач|корисник|name|partner/u']),
+            'debit' => $find(['/должи|одлив|debit|исплата|задолж/u']),
+            'credit' => $find(['/побарува|прилив|credit|уплата|одобр/u']),
+            'name' => $find(['/назив|налогодав|примач|корисник|партнер|комитент|name|partner/u']),
             'account' => $find(['/сметка|account|iban/u']),
             'tax' => $find(['/едб|даночен|tax/u']),
             'reference' => $find(['/повикување|референ|reference/u']),
             'purpose' => $find(['/цел|опис|намена|purpose|description/u']),
             'id' => $find(['/^ид|број на трансакција|transaction id|reference no/u']),
         ];
+        $guessed = $col;
+        if (!$recognised && !$mapping) {
+            throw new CsvNeedsMappingException(__('bank.csv_pick_columns'), $this->csvTable($rows, $headerIndex, $col));
+        }
+        foreach ($mapping ?? [] as $field => $index) {
+            if (in_array($field, self::CSV_FIELDS, true)) {
+                $col[$field] = $index === null || $index === '' ? null : (int) $index;
+            }
+        }
+        if ($col['date'] === null || ($col['amount'] === null && $col['debit'] === null && $col['credit'] === null)) {
+            throw new CsvNeedsMappingException(__('bank.csv_pick_columns'), $this->csvTable($rows, $headerIndex, $col));
+        }
         $num = function ($v) {
             $v = trim((string) $v);
             if ($v === '') {
@@ -250,6 +268,8 @@ class StatementParser
         }
 
         return [
+            // What the user sees and can correct in the preview
+            'csv' => $this->csvTable($rows, $headerIndex, $col) + ['guessed' => $guessed],
             'number' => null,
             'date' => $transactions ? max(array_column($transactions, 'date')) : null,
             'currency' => null,
@@ -258,6 +278,40 @@ class StatementParser
             'closing' => null,
             'transactions' => $transactions,
         ];
+    }
+
+    private function csvTable(array $rows, int $headerIndex, array $mapping): array
+    {
+        $headers = array_map(fn ($h) => trim((string) $h), $rows[$headerIndex] ?? []);
+
+        return [
+            'headers' => $headers,
+            'sample' => array_slice($rows, $headerIndex + 1, 5),
+            'mapping' => $mapping,
+            'signature' => self::csvSignature($headers),
+        ];
+    }
+
+    /** Same bank export → same header row → same saved column choice */
+    public static function csvSignature(array $headers): string
+    {
+        return sha1(implode('|', array_map(fn ($h) => mb_strtolower(trim((string) $h)), $headers)));
+    }
+
+    /** Excel / OpenDocument sheet → semicolon CSV, so it goes through the CSV reader */
+    public static function spreadsheetToCsv(string $path): string
+    {
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet();
+        $out = fopen('php://temp', 'r+');
+        foreach ($sheet->toArray(null, true, true, false) as $row) {
+            if (array_filter($row, fn ($v) => $v !== null && $v !== '') === []) {
+                continue;
+            }
+            fputcsv($out, array_map(fn ($v) => $v instanceof \DateTimeInterface ? $v->format('d.m.Y') : (string) $v, $row), ';', '"', '\\');
+        }
+        rewind($out);
+
+        return stream_get_contents($out);
     }
 
     /** „Повикување на број“ written inside the purpose text */

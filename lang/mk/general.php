@@ -34,4 +34,10 @@ return [
     // Languages
     'macedonian' => 'Македонски',
     'english' => 'English',
+    'per_page' => 'По страна',
+    'pagination_showing' => ':from–:to од :total',
+    'date_from' => 'Од датум',
+    'date_to' => 'До датум',
+    'clear_filters' => 'Исчисти',
+    'of' => 'од',
 ];

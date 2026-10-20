@@ -39,9 +39,20 @@ class ShopifyProfitabilityController extends Controller
         // Per-customer stats
         $customerStats = [];
 
+        // Revenue and orders per month of the period (every month shown, also empty ones)
+        $monthly = [];
+        for ($m = $fromDate->copy()->startOfMonth(); $m->lte($toDate); $m->addMonth()) {
+            $monthly[$m->format('Y-m')] = ['month' => $m->translatedFormat('M Y'), 'revenue' => 0.0, 'orders' => 0];
+        }
+
         foreach ($orders as $order) {
             $orderTotal = $converter->convert((float) $order->total_price, $order->currency, $displayCurrency, $order->ordered_at);
             $totalRevenue += $orderTotal;
+            $key = substr(\App\Services\StockValuationService::localDate($order->ordered_at), 0, 7);
+            if (isset($monthly[$key])) {
+                $monthly[$key]['revenue'] += $orderTotal;
+                $monthly[$key]['orders']++;
+            }
 
             // Customer stats
             $customerKey = $order->customer_email ?: ($order->customer_name ?: 'unknown');
@@ -108,6 +119,8 @@ class ShopifyProfitabilityController extends Controller
             'totalOrders' => $totalOrders,
             'totalItems' => $totalItems,
             'avgOrderValue' => $avgOrderValue,
+            'monthly' => array_values(array_map(fn ($m) => ['month' => $m['month'], 'revenue' => round($m['revenue'], 2), 'orders' => $m['orders']], $monthly)),
+            'repeatCustomers' => collect($customerData)->where('orders', '>', 1)->count(),
             'displayCurrency' => $displayCurrency,
             'from' => $fromDate->format('Y-m-d'),
             'to' => $toDate->format('Y-m-d'),

@@ -9,13 +9,20 @@ use App\Models\Invoice;
 use App\Models\PaymentAllocation;
 use App\Models\PddCalculation;
 use App\Services\Accounting\PaymentService;
+use App\Models\BankImportMapping;
+use App\Services\Bank\AiStatementReader;
+use App\Services\Bank\CsvNeedsMappingException;
 use App\Services\Bank\StatementImporter;
 use App\Services\Bank\StatementParser;
 use App\Services\Bank\TransactionMatcher;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -46,36 +53,165 @@ class BankStatementController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function import(Request $request, StatementParser $parser, StatementImporter $importer): RedirectResponse
+    /**
+     * Step 1: read the file and show what would be imported — nothing is saved yet. The upload is
+     * kept for an hour under a token, so the user can correct the CSV columns or ask the AI to
+     * read it, then confirm with import().
+     */
+    public function preview(Request $request, StatementParser $parser, AiStatementReader $ai): JsonResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'max:10240'],
+            'file' => ['nullable', 'file', 'max:10240'],
+            'token' => ['nullable', 'string', 'size:40'],
             'bank_account_id' => ['nullable', 'integer'],
+            'mapping' => ['nullable', 'array'],
+            'use_ai' => ['nullable', 'boolean'],
         ]);
         $user = $request->user();
-        $account = $request->filled('bank_account_id') ? $user->bankAccounts()->find($request->bank_account_id) : null;
-        $file = $request->file('file');
+
+        if ($request->hasFile('file')) {
+            // Uploads that were never confirmed are not kept longer than a day
+            foreach (Storage::disk('local')->files("statement-imports/{$user->id}") as $old) {
+                if (Storage::disk('local')->lastModified($old) < now()->subDay()->getTimestamp()) {
+                    Storage::disk('local')->delete($old);
+                }
+            }
+            $token = Str::random(40);
+            $file = $request->file('file');
+            $upload = ['path' => $file->storeAs("statement-imports/{$user->id}", $token, 'local'), 'name' => $file->getClientOriginalName()];
+        } else {
+            $token = (string) $request->input('token');
+            $upload = Cache::get($this->uploadKey($user->id, $token));
+            abort_unless($upload, 410, __('bank.preview_expired'));
+        }
+        Cache::put($this->uploadKey($user->id, $token), $upload, now()->addHour());
+
+        $path = Storage::disk('local')->path($upload['path']);
+        $ext = strtolower(pathinfo($upload['name'], PATHINFO_EXTENSION));
+        $base = ['token' => $token, 'file_name' => $upload['name'], 'ai_available' => $ai->enabled()];
 
         try {
-            $parsed = $parser->parse(file_get_contents($file->getRealPath()), $file->getClientOriginalName());
+            if ($request->boolean('use_ai')) {
+                $parsed = $ai->read($path, $upload['name']);
+            } else {
+                // PDF and images have no columns to read — only the AI can read them
+                if (in_array($ext, ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif'], true)) {
+                    return response()->json($base + ['error' => __('bank.needs_ai'), 'needs_ai' => true]);
+                }
+                $contents = in_array($ext, ['xlsx', 'xls', 'ods'], true) ? StatementParser::spreadsheetToCsv($path) : file_get_contents($path);
+                $mapping = $request->input('mapping');
+                // Column choice remembered for this bank's export (by its header row)
+                $saved = fn (string $signature) => $mapping ? null
+                    : BankImportMapping::where('user_id', $user->id)->where('signature', $signature)->first();
+                try {
+                    $parsed = $parser->parse($contents, $upload['name'], $mapping);
+                    $remembered = ($parsed['csv'] ?? null) ? $saved($parsed['csv']['signature']) : null;
+                } catch (CsvNeedsMappingException $e) {
+                    $remembered = $saved($e->csv['signature']) ?? throw $e;
+                }
+                if ($remembered) {
+                    $parsed = $parser->parse($contents, $upload['name'], $remembered->mapping);
+                    $parsed['csv']['saved'] = true;
+                }
+            }
+        } catch (CsvNeedsMappingException $e) {
+            return response()->json($base + ['error' => $e->getMessage(), 'needs_ai' => false, 'csv' => $e->csv, 'csv_fields' => StatementParser::CSV_FIELDS]);
         } catch (\Throwable $e) {
-            return back()->with('error', __('bank.import_failed', ['error' => $e->getMessage()]));
+            return response()->json($base + ['error' => $e->getMessage(), 'needs_ai' => true]);
+        }
+
+        $account = $this->resolveAccount($user, $request->input('bank_account_id'), $parsed['account'] ?? null);
+        $transactions = array_map(fn ($t) => $t + [
+            'duplicate' => StatementImporter::exists($user, $account, StatementImporter::externalId($account, $t)),
+        ], $parsed['transactions']);
+        Cache::put($this->parsedKey($user->id, $token), $parsed, now()->addHour());
+
+        $in = round(array_sum(array_map(fn ($t) => $t['type'] === 'income' ? $t['amount'] : 0, $transactions)), 2);
+        $out = round(array_sum(array_map(fn ($t) => $t['type'] === 'expense' ? $t['amount'] : 0, $transactions)), 2);
+        $balanced = $parsed['opening'] !== null && $parsed['closing'] !== null
+            ? abs(round($parsed['opening'] + $in - $out - $parsed['closing'], 2)) < 0.01 : null;
+
+        return response()->json($base + [
+            'error' => null,
+            'format' => $parsed['format'] ?? null,
+            'number' => $parsed['number'],
+            'date' => $parsed['date'],
+            'currency' => $parsed['currency'] ?? $account?->currency,
+            'account' => $parsed['account'],
+            'bank_account_id' => $account?->id,
+            'opening' => $parsed['opening'],
+            'closing' => $parsed['closing'],
+            'total_in' => $in,
+            'total_out' => $out,
+            'balanced' => $balanced,
+            'duplicates' => count(array_filter($transactions, fn ($t) => $t['duplicate'])),
+            'transactions' => $transactions,
+            'csv' => $parsed['csv'] ?? null,
+            'csv_fields' => StatementParser::CSV_FIELDS,
+        ]);
+    }
+
+    /** Step 2: save what the preview showed */
+    public function import(Request $request, StatementImporter $importer): RedirectResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string', 'size:40'],
+            'bank_account_id' => ['nullable', 'integer'],
+            'save_mapping' => ['nullable', 'boolean'],
+        ]);
+        $user = $request->user();
+        $upload = Cache::get($this->uploadKey($user->id, $validated['token']));
+        $parsed = Cache::get($this->parsedKey($user->id, $validated['token']));
+        if (!$upload || !$parsed) {
+            return back()->with('error', __('bank.preview_expired'));
         }
         if (empty($parsed['transactions'])) {
             return back()->with('error', __('bank.import_empty'));
         }
 
-        // The account from the file, when the user did not choose one
-        if (!$account && $parsed['account']) {
-            $digits = preg_replace('/\D/', '', $parsed['account']);
-            $account = $user->bankAccounts()->get()->first(fn ($a) => preg_replace('/\D/', '', $a->account_number) === $digits || preg_replace('/\D/', '', (string) $a->iban) === $digits);
+        if ($request->boolean('save_mapping') && ($parsed['csv'] ?? null)) {
+            BankImportMapping::updateOrCreate(
+                ['user_id' => $user->id, 'signature' => $parsed['csv']['signature']],
+                ['mapping' => $parsed['csv']['mapping']],
+            );
         }
 
-        $r = $importer->import($user, $account, $parsed, 'file', $file->getClientOriginalName());
+        $account = $this->resolveAccount($user, $validated['bank_account_id'] ?? null, $parsed['account'] ?? null);
+        $source = ($parsed['format'] ?? null) === 'ai' ? 'ai' : 'file';
+        $r = $importer->import($user, $account, $parsed, $source, $upload['name']);
+
+        Storage::disk('local')->delete($upload['path']);
+        Cache::forget($this->uploadKey($user->id, $validated['token']));
+        Cache::forget($this->parsedKey($user->id, $validated['token']));
 
         return redirect("/bank-statements/{$r['statement']->id}")->with('success', __('bank.imported', [
             'count' => $r['imported'], 'matched' => $r['matched'], 'suggested' => $r['suggested'], 'duplicates' => $r['duplicates'],
         ]));
+    }
+
+    /** The chosen account, else the one whose number is in the file */
+    private function resolveAccount($user, $accountId, ?string $fileAccount)
+    {
+        if ($accountId) {
+            return $user->bankAccounts()->find($accountId);
+        }
+        if (!$fileAccount) {
+            return null;
+        }
+        $digits = preg_replace('/\D/', '', $fileAccount);
+
+        return $digits === '' ? null : $user->bankAccounts()->get()
+            ->first(fn ($a) => preg_replace('/\D/', '', $a->account_number) === $digits || preg_replace('/\D/', '', (string) $a->iban) === $digits);
+    }
+
+    private function uploadKey(int $userId, string $token): string
+    {
+        return "statement-import:{$userId}:{$token}:upload";
+    }
+
+    private function parsedKey(int $userId, string $token): string
+    {
+        return "statement-import:{$userId}:{$token}:parsed";
     }
 
     public function show(Request $request, BankStatement $bankStatement): Response

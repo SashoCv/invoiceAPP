@@ -1,16 +1,11 @@
-import { FormEventHandler } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import StatementImport from '@/Components/Bank/StatementImport';
 import AppLayout from '@/Components/AppLayout';
 import Pagination from '@/Components/Pagination';
-import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
-import { Label } from '@/Components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
+import { Card, CardContent } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
-import { Upload } from 'lucide-react';
 import type { PaginatedData } from '@/types';
 
 interface Statement {
@@ -26,13 +21,6 @@ interface Props {
 
 export default function BankStatementsIndex({ statements, bankAccounts }: Props) {
     const { t } = useTranslation();
-    const form = useForm<{ file: File | null; bank_account_id: string }>({ file: null, bank_account_id: '' });
-
-    const submit: FormEventHandler = (e) => {
-        e.preventDefault();
-        form.post('/bank-statements/import', { forceFormData: true });
-    };
-
     return (
         <AppLayout>
             <Head title={t('bank.statements')} />
@@ -41,35 +29,7 @@ export default function BankStatementsIndex({ statements, bankAccounts }: Props)
                 <p className="mt-1 text-sm text-gray-500">{t('bank.statements_subtitle')}</p>
             </div>
 
-            <Card className="mb-6">
-                <CardHeader>
-                    <CardTitle>{t('bank.import')}</CardTitle>
-                    <CardDescription>{t('bank.import_hint')} {t('bank.api_hint')}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-                        <div>
-                            <Label>{t('bank.file')}</Label>
-                            <Input type="file" accept=".xml,.txt,.sta,.mt940,.940,.csv" className="mt-1" onChange={(e) => form.setData('file', e.target.files?.[0] ?? null)} />
-                        </div>
-                        <div className="w-72">
-                            <Label>{t('bank.account')}</Label>
-                            <Select value={form.data.bank_account_id || '__auto__'} onValueChange={(v) => form.setData('bank_account_id', v === '__auto__' ? '' : v)}>
-                                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="__auto__">{t('bank.account_auto')}</SelectItem>
-                                    {bankAccounts.map((a) => (
-                                        <SelectItem key={a.id} value={String(a.id)}>{a.bank_name} · {a.account_number} ({a.currency})</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <Button type="submit" disabled={!form.data.file || form.processing} loading={form.processing}>
-                            <Upload className="mr-2 h-4 w-4" />{t('bank.import')}
-                        </Button>
-                    </form>
-                </CardContent>
-            </Card>
+            <div className="mb-6"><StatementImport bankAccounts={bankAccounts} /></div>
 
             <Card>
                 <CardContent className="p-0">

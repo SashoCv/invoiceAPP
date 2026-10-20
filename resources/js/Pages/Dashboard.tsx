@@ -3,32 +3,14 @@ import ObligationsCard, { type Obligation } from '@/Components/Accounting/Obliga
 import type { VatThreshold } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/Components/ui/card';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
-import { Label } from '@/Components/ui/label';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/Components/ui/table';
+import Panel from '@/Components/Dashboard/Panel';
+import MonthlyBars, { BarLegend } from '@/Components/Dashboard/MonthlyBars';
 import { useTranslation } from '@/hooks/use-translation';
-import { formatNumber, formatDate } from '@/lib/utils';
-import {
-    FileText,
-    CheckCircle,
-    Clock,
-    AlertTriangle,
-    ChevronRight,
-    ArrowUp,
-    Check,
-    Receipt,
-    ArrowDown,
-} from 'lucide-react';
+import { cn, formatNumber, formatDate } from '@/lib/utils';
+import { ChevronRight, FileText, Receipt, Wallet } from 'lucide-react';
 import type { Invoice } from '@/types';
 
 interface MonthlyData {
@@ -71,9 +53,22 @@ const statusBadgeVariants: Record<string, 'success' | 'info' | 'gray' | 'destruc
     cancelled: 'gray',
 };
 
+/** Small trend line of the period's months (no axes) — gives a KPI its shape at a glance */
+function Sparkline({ values, stroke, fill }: { values: number[]; stroke: string; fill: string }) {
+    if (values.length < 2) return null;
+    const max = Math.max(...values, 1);
+    const pts = values.map((v, i) => [(i / (values.length - 1)) * 100, 30 - (v / max) * 26] as const);
+    const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+    return (
+        <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="h-10 w-full" aria-hidden>
+            <path d={`${line} L100,32 L0,32 Z`} className={fill} />
+            <path d={line} fill="none" className={stroke} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
 export default function Dashboard({
     totalInvoices,
-    paidInvoices,
     totalRevenue,
     totalExpenses,
     totalClients,
@@ -90,346 +85,219 @@ export default function Dashboard({
     const [fromDate, setFromDate] = useState(from);
     const [toDate, setToDate] = useState(to);
 
-    const maxValue = Math.max(...monthlyData.map((m) => Math.max(m.revenue, m.expenses))) || 1;
-    const successRate = totalInvoices > 0 ? Math.round((statusDistribution.paid / totalInvoices) * 100) : 0;
     const profit = totalRevenue - totalExpenses;
+    const successRate = totalInvoices > 0 ? Math.round((statusDistribution.paid / totalInvoices) * 100) : 0;
+    const share = (n: number) => (totalInvoices > 0 ? (n / totalInvoices) * 100 : 0);
 
     const applyFilter = () => {
         router.get('/dashboard', { from: fromDate, to: toDate }, { preserveState: true });
     };
 
+    const chartSeries = [
+        { label: t('dashboard.revenue'), color: 'bg-blue-600' },
+        { label: t('dashboard.expenses_label'), color: 'bg-gray-300' },
+    ];
+    const margin = totalRevenue > 0 ? Math.round((profit / totalRevenue) * 100) : null;
+    const flowMax = Math.max(totalRevenue, totalExpenses, 1);
+
+    const statuses = [
+        { key: 'paid', label: t('dashboard.paid_invoices'), count: statusDistribution.paid, bar: 'bg-emerald-500' },
+        { key: 'pending', label: t('dashboard.pending_invoices'), count: statusDistribution.pending, bar: 'bg-amber-400' },
+        { key: 'overdue', label: t('dashboard.overdue_invoices'), count: statusDistribution.overdue, bar: 'bg-red-500' },
+    ];
+
     return (
         <AppLayout>
             <Head title={t('dashboard.title')} />
 
-            <div>
-                {/* Page Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+            <div className="space-y-6">
+                {/* Наслов и период */}
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900">{t('dashboard.title')}</h1>
-                        <p className="text-sm text-gray-500 mt-1">{t('dashboard.subtitle')}</p>
+                        <h1 className="text-2xl font-semibold tracking-tight text-gray-900">{t('dashboard.title')}</h1>
+                        <p className="mt-1 text-sm text-gray-500">{t('dashboard.subtitle')}</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-2">
-                            <Label className="text-sm text-gray-500 whitespace-nowrap">{t('dashboard.from')}</Label>
-                            <Input
-                                type="date"
-                                value={fromDate}
-                                onChange={(e) => setFromDate(e.target.value)}
-                                className="w-[150px] h-9"
-                            />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1">
+                            <span className="text-xs text-gray-500">{t('dashboard.from')}</span>
+                            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
+                            <span className="text-xs text-gray-500">{t('dashboard.to')}</span>
+                            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
                         </div>
-                        <div className="flex items-center gap-2">
-                            <Label className="text-sm text-gray-500 whitespace-nowrap">{t('dashboard.to')}</Label>
-                            <Input
-                                type="date"
-                                value={toDate}
-                                onChange={(e) => setToDate(e.target.value)}
-                                className="w-[150px] h-9"
-                            />
-                        </div>
-                        <Button size="sm" onClick={applyFilter}>
-                            {t('dashboard.apply')}
-                        </Button>
+                        <Button size="sm" className="h-9" onClick={applyFilter}>{t('dashboard.apply')}</Button>
                     </div>
                 </div>
 
                 <ObligationsCard obligations={obligations} vatThreshold={vatThreshold} />
 
-                {/* Main Stats Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                    {/* Total Invoices */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-blue-100 text-sm font-medium">{t('dashboard.total_invoices')}</p>
-                                    <p className="text-4xl font-bold mt-2">{totalInvoices}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <FileText className="h-8 w-8" />
-                                </div>
-                            </div>
-                            <div className="mt-4 flex items-center text-blue-100 text-sm">
-                                <span className="font-medium">{totalClients} {t('dashboard.clients')}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Total Revenue */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-emerald-100 text-sm font-medium">{t('dashboard.collected')}</p>
-                                    <p className="text-3xl font-bold mt-2">{formatNumber(totalRevenue, 0)}</p>
-                                    <p className="text-emerald-200 text-sm">{displayCurrency}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <ArrowUp className="h-8 w-8" />
-                                </div>
-                            </div>
-                            <div className="mt-4 flex items-center text-emerald-100 text-sm">
-                                <CheckCircle className="w-4 h-4 mr-1" />
-                                <span className="font-medium">{t('dashboard.invoices_and_shopify')}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Total Expenses */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-rose-500 to-red-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-rose-100 text-sm font-medium">{t('dashboard.total_expenses')}</p>
-                                    <p className="text-3xl font-bold mt-2">{formatNumber(totalExpenses, 0)}</p>
-                                    <p className="text-rose-200 text-sm">{displayCurrency}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <Receipt className="h-8 w-8" />
-                                </div>
-                            </div>
-                            <div className="mt-4 flex items-center text-rose-100 text-sm">
-                                <ArrowDown className="w-4 h-4 mr-1" />
-                                <span className="font-medium">{t('dashboard.expenses')}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Profit */}
-                    <div className={`relative overflow-hidden rounded-2xl shadow-lg p-6 text-white ${profit >= 0 ? 'bg-gradient-to-br from-violet-500 to-purple-600' : 'bg-gradient-to-br from-amber-500 to-orange-500'}`}>
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className={`text-sm font-medium ${profit >= 0 ? 'text-violet-100' : 'text-amber-100'}`}>{t('dashboard.profit')}</p>
-                                    <p className="text-3xl font-bold mt-2">{formatNumber(profit, 0)}</p>
-                                    <p className={`text-sm ${profit >= 0 ? 'text-violet-200' : 'text-amber-200'}`}>{displayCurrency}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    {profit >= 0 ? <ArrowUp className="h-8 w-8" /> : <ArrowDown className="h-8 w-8" />}
-                                </div>
-                            </div>
-                            <div className={`mt-4 flex items-center text-sm ${profit >= 0 ? 'text-violet-100' : 'text-amber-100'}`}>
-                                <span className="font-medium">{t('dashboard.revenue_minus_expenses')}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-                    {/* Monthly Revenue & Expenses Chart */}
-                    <Card className="lg:col-span-2">
-                        <CardHeader>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <CardTitle>{t('dashboard.monthly_overview')}</CardTitle>
-                                    <CardDescription>{t('dashboard.revenue_and_expenses')}</CardDescription>
-                                </div>
-                                <div className="flex items-center gap-4">
-                                    <Badge variant="success" className="flex items-center gap-1.5">
-                                        <span className="w-2 h-2 bg-emerald-500 rounded-full" />
-                                        {t('dashboard.revenue')}
-                                    </Badge>
-                                    <Badge variant="destructive" className="flex items-center gap-1.5">
-                                        <span className="w-2 h-2 bg-rose-500 rounded-full" />
-                                        {t('dashboard.expenses')}
-                                    </Badge>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-5">
-                                {monthlyData.map((item, index) => {
-                                    const revPercent = (item.revenue / maxValue) * 100;
-                                    const expPercent = (item.expenses / maxValue) * 100;
-                                    return (
-                                        <div key={index} className="group">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <span className="text-sm font-medium text-gray-700">{item.month}</span>
-                                                <div className="flex items-center gap-4 text-sm">
-                                                    <span className="font-bold text-emerald-600">
-                                                        +{formatNumber(item.revenue, 0)}
-                                                    </span>
-                                                    <span className="font-bold text-rose-500">
-                                                        -{formatNumber(item.expenses, 0)}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <div className="space-y-1.5">
-                                                <div className="overflow-hidden h-2.5 rounded-full bg-gray-100">
-                                                    <div
-                                                        className="h-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all duration-500 ease-out"
-                                                        style={{ width: `${revPercent}%` }}
-                                                    />
-                                                </div>
-                                                <div className="overflow-hidden h-2.5 rounded-full bg-gray-100">
-                                                    <div
-                                                        className="h-2.5 rounded-full bg-gradient-to-r from-rose-400 to-rose-500 transition-all duration-500 ease-out"
-                                                        style={{ width: `${expPercent}%` }}
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    {/* Status Distribution */}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t('dashboard.invoice_status')}</CardTitle>
-                            <CardDescription>{t('dashboard.status_distribution')}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-6">
-                                {/* Paid */}
-                                <div className="flex items-center">
-                                    <div className="flex-shrink-0 w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center">
-                                        <Check className="w-6 h-6 text-emerald-600" />
-                                    </div>
-                                    <div className="ml-4 flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-sm font-medium text-gray-900">{t('dashboard.paid_invoices')}</p>
-                                            <p className="text-lg font-bold text-emerald-600">{statusDistribution.paid}</p>
-                                        </div>
-                                        <div className="mt-1 overflow-hidden h-2 rounded-full bg-gray-100">
-                                            <div
-                                                className="h-2 rounded-full bg-emerald-500"
-                                                style={{ width: `${totalInvoices > 0 ? (statusDistribution.paid / totalInvoices) * 100 : 0}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Pending */}
-                                <div className="flex items-center">
-                                    <div className="flex-shrink-0 w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center">
-                                        <Clock className="w-6 h-6 text-amber-600" />
-                                    </div>
-                                    <div className="ml-4 flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-sm font-medium text-gray-900">{t('dashboard.pending_invoices')}</p>
-                                            <p className="text-lg font-bold text-amber-600">{statusDistribution.pending}</p>
-                                        </div>
-                                        <div className="mt-1 overflow-hidden h-2 rounded-full bg-gray-100">
-                                            <div
-                                                className="h-2 rounded-full bg-amber-500"
-                                                style={{ width: `${totalInvoices > 0 ? (statusDistribution.pending / totalInvoices) * 100 : 0}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Overdue */}
-                                <div className="flex items-center">
-                                    <div className="flex-shrink-0 w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center">
-                                        <AlertTriangle className="w-6 h-6 text-rose-600" />
-                                    </div>
-                                    <div className="ml-4 flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-sm font-medium text-gray-900">{t('dashboard.overdue_invoices')}</p>
-                                            <p className="text-lg font-bold text-rose-600">{statusDistribution.overdue}</p>
-                                        </div>
-                                        <div className="mt-1 overflow-hidden h-2 rounded-full bg-gray-100">
-                                            <div
-                                                className="h-2 rounded-full bg-rose-500"
-                                                style={{ width: `${totalInvoices > 0 ? (statusDistribution.overdue / totalInvoices) * 100 : 0}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Summary */}
-                            <div className="mt-6 pt-6 border-t border-gray-100">
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-gray-500">{t('dashboard.collection_rate')}</span>
-                                    <span className="font-bold text-gray-900">{successRate}%</span>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Recent Invoices */}
-                <Card>
-                    <CardHeader>
+                {/* Клучни бројки — резултатот е единствената истакната картичка */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="rounded-xl bg-slate-900 p-5 text-white shadow-sm">
                         <div className="flex items-center justify-between">
-                            <div>
-                                <CardTitle>{t('dashboard.recent_invoices')}</CardTitle>
-                                <CardDescription>{t('dashboard.recent_invoices_subtitle')}</CardDescription>
-                            </div>
-                            <Button variant="secondary" asChild>
-                                <Link href="/invoices" className="flex items-center gap-1.5">
-                                    {t('dashboard.view_all')}
-                                    <ChevronRight className="w-4 h-4" />
-                                </Link>
-                            </Button>
+                            <p className="text-sm text-slate-300">{t('dashboard.profit')}</p>
+                            {margin !== null && (
+                                <span className={cn('rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums', profit < 0 ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300')}>
+                                    {t('dashboard.margin')} {margin}%
+                                </span>
+                            )}
                         </div>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="hidden md:table-cell">{t('dashboard.invoice')}</TableHead>
-                                    <TableHead>{t('dashboard.client')}</TableHead>
-                                    <TableHead className="hidden md:table-cell">{t('dashboard.date')}</TableHead>
-                                    <TableHead>{t('dashboard.amount')}</TableHead>
-                                    <TableHead>{t('dashboard.status')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {recentInvoices.map((invoice) => (
-                                    <TableRow key={invoice.id}>
-                                        <TableCell className="hidden md:table-cell">
-                                            <div className="flex items-center">
-                                                <div className="flex-shrink-0 w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                                                    <FileText className="w-5 h-5 text-blue-600" />
-                                                </div>
-                                                <div className="ml-3">
-                                                    <p className="text-sm font-semibold text-gray-900">{invoice.invoice_number}</p>
-                                                </div>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <div>
-                                                {invoice.client?.company && (
-                                                    <p className="text-sm font-medium text-gray-900">{invoice.client.company}</p>
-                                                )}
-                                                <p className={invoice.client?.company ? 'text-xs text-gray-600' : 'text-sm font-medium text-gray-900'}>{invoice.client?.name}</p>
-                                                <p className="text-xs text-gray-500">{invoice.client?.email}</p>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="hidden md:table-cell">
-                                            <p className="text-sm text-gray-900">{formatDate(invoice.issue_date)}</p>
-                                            <p className="text-xs text-gray-500">{t('dashboard.due')}: {formatDate(invoice.due_date)}</p>
-                                        </TableCell>
-                                        <TableCell>
-                                            <p className="text-sm font-bold text-gray-900">
-                                                {formatNumber(invoice.converted_total ?? invoice.total, 0)} {displayCurrency}
-                                            </p>
-                                        </TableCell>
-                                        <TableCell>
-                                            <Badge variant={statusBadgeVariants[invoice.status] || 'gray'}>
-                                                {t(`dashboard.status_${invoice.status}`)}
-                                            </Badge>
-                                        </TableCell>
-                                    </TableRow>
+                        <p className={cn('mt-2 text-3xl font-semibold tabular-nums tracking-tight', profit < 0 && 'text-red-300')}>
+                            {formatNumber(profit, 0)}<span className="ml-1.5 text-base font-normal text-slate-400">{displayCurrency}</span>
+                        </p>
+                        <div className="mt-4 space-y-2 text-xs">
+                            {[
+                                { label: t('dashboard.revenue'), value: totalRevenue, bar: 'bg-blue-400' },
+                                { label: t('dashboard.expenses_label'), value: totalExpenses, bar: 'bg-slate-500' },
+                            ].map((r) => (
+                                <div key={r.label}>
+                                    <div className="flex justify-between text-slate-400">
+                                        <span>{r.label}</span>
+                                        <span className="tabular-nums text-slate-200">{formatNumber(r.value, 0)}</span>
+                                    </div>
+                                    <div className="mt-1 h-1 rounded-full bg-white/10">
+                                        <div className={cn('h-1 rounded-full', r.bar)} style={{ width: `${(r.value / flowMax) * 100}%` }} />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                        <div className="flex items-center gap-2 text-sm text-gray-600">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-blue-600"><Wallet className="h-4 w-4" /></span>
+                            {t('dashboard.collected')}
+                        </div>
+                        <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight text-gray-900">
+                            {formatNumber(totalRevenue, 0)}<span className="ml-1.5 text-sm font-normal text-gray-400">{displayCurrency}</span>
+                        </p>
+                        <p className="text-xs text-gray-500">{t('dashboard.invoices_and_shopify')}</p>
+                        <div className="mt-auto pt-3"><Sparkline values={monthlyData.map((m) => m.revenue)} stroke="stroke-blue-600" fill="fill-blue-50" /></div>
+                    </div>
+
+                    <div className="flex flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                        <div className="flex items-center gap-2 text-sm text-gray-600">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-gray-100 text-gray-600"><Receipt className="h-4 w-4" /></span>
+                            {t('dashboard.total_expenses')}
+                        </div>
+                        <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight text-gray-900">
+                            {formatNumber(totalExpenses, 0)}<span className="ml-1.5 text-sm font-normal text-gray-400">{displayCurrency}</span>
+                        </p>
+                        <p className="text-xs text-gray-500">{t('dashboard.expenses_note')}</p>
+                        <div className="mt-auto pt-3"><Sparkline values={monthlyData.map((m) => m.expenses)} stroke="stroke-gray-500" fill="fill-gray-100" /></div>
+                    </div>
+
+                    <Link href="/invoices" className="group flex flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition-colors hover:border-gray-300">
+                        <div className="flex items-center gap-2 text-sm text-gray-600">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-gray-100 text-gray-600"><FileText className="h-4 w-4" /></span>
+                            {t('dashboard.total_invoices')}
+                            <ChevronRight className="ml-auto h-4 w-4 text-gray-300 group-hover:text-gray-500" />
+                        </div>
+                        <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight text-gray-900">{totalInvoices}</p>
+                        <p className="text-xs text-gray-500">{totalClients} {t('dashboard.clients')}</p>
+                        <div className="mt-auto pt-3">
+                            <div className="flex h-1.5 overflow-hidden rounded-full bg-gray-100">
+                                {statuses.map((st) => <div key={st.key} className={st.bar} style={{ width: `${share(st.count)}%` }} />)}
+                            </div>
+                            <div className="mt-2 flex gap-3 text-xs text-gray-500">
+                                {statuses.map((st) => (
+                                    <span key={st.key} className="flex items-center gap-1"><span className={cn('h-1.5 w-1.5 rounded-full', st.bar)} />{st.count}</span>
                                 ))}
-                            </TableBody>
-                        </Table>
-                    </CardContent>
-                </Card>
+                            </div>
+                        </div>
+                    </Link>
+                </div>
+
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                    {/* Приходи и трошоци по месец */}
+                    <Panel
+                        className="lg:col-span-2"
+                        title={t('dashboard.monthly_overview')}
+                        subtitle={t('dashboard.revenue_and_expenses')}
+                        action={<BarLegend series={chartSeries} />}
+                    >
+                        <MonthlyBars rows={monthlyData.map((m) => ({ label: m.month, values: [m.revenue, m.expenses] }))} series={chartSeries} unit={displayCurrency} emptyText={t('dashboard.no_invoices')} />
+                    </Panel>
+
+                    {/* Статус на фактури */}
+                    <Panel title={t('dashboard.invoice_status')} subtitle={t('dashboard.status_distribution')}>
+                        <div className="px-5 py-5">
+                            <div className="flex h-2 overflow-hidden rounded-full bg-gray-100">
+                                {statuses.map((s) => <div key={s.key} className={s.bar} style={{ width: `${share(s.count)}%` }} />)}
+                            </div>
+                            <ul className="mt-5 divide-y divide-gray-100">
+                                {statuses.map((s) => (
+                                    <li key={s.key} className="flex items-center gap-3 py-2.5 text-sm">
+                                        <span className={cn('h-2 w-2 shrink-0 rounded-full', s.bar)} />
+                                        <span className="flex-1 text-gray-700">{s.label}</span>
+                                        <span className="w-10 text-right text-xs tabular-nums text-gray-400">{Math.round(share(s.count))}%</span>
+                                        <span className="w-8 text-right font-semibold tabular-nums text-gray-900">{s.count}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                            <div className="mt-3 flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2.5 text-sm">
+                                <span className="text-gray-600">{t('dashboard.collection_rate')}</span>
+                                <span className="font-semibold tabular-nums text-gray-900">{successRate}%</span>
+                            </div>
+                        </div>
+                    </Panel>
+                </div>
+
+                {/* Последни фактури */}
+                <Panel
+                    title={t('dashboard.recent_invoices')}
+                    subtitle={t('dashboard.recent_invoices_subtitle')}
+                    action={
+                        <Link href="/invoices" className="flex shrink-0 items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700">
+                            {t('dashboard.view_all')}<ChevronRight className="h-4 w-4" />
+                        </Link>
+                    }
+                >
+                    {recentInvoices.length === 0 ? (
+                        <div className="flex flex-col items-center px-6 py-10 text-center">
+                            <FileText className="h-6 w-6 text-gray-300" />
+                            <p className="mt-2 text-sm text-gray-500">{t('dashboard.no_invoices')}</p>
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b border-gray-100 bg-gray-50/60 text-left text-xs text-gray-500">
+                                        <th className="px-5 py-2.5 font-medium">{t('dashboard.invoice')}</th>
+                                        <th className="px-3 py-2.5 font-medium">{t('dashboard.client')}</th>
+                                        <th className="hidden px-3 py-2.5 font-medium md:table-cell">{t('dashboard.date')}</th>
+                                        <th className="px-3 py-2.5 text-right font-medium">{t('dashboard.amount')}</th>
+                                        <th className="px-5 py-2.5 text-right font-medium">{t('dashboard.status')}</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                    {recentInvoices.map((invoice) => (
+                                        <tr key={invoice.id} className="cursor-pointer hover:bg-gray-50" onClick={() => router.visit(`/invoices/${invoice.id}`)}>
+                                            <td className="whitespace-nowrap px-5 py-3">
+                                                <Link href={`/invoices/${invoice.id}`} className="font-medium text-gray-900 hover:text-blue-600" onClick={(e) => e.stopPropagation()}>
+                                                    {invoice.invoice_number}
+                                                </Link>
+                                            </td>
+                                            <td className="max-w-[220px] px-3 py-3">
+                                                <p className="truncate text-gray-900">{invoice.client?.company || invoice.client?.name}</p>
+                                                {invoice.client?.company && invoice.client?.name && <p className="truncate text-xs text-gray-500">{invoice.client.name}</p>}
+                                            </td>
+                                            <td className="hidden whitespace-nowrap px-3 py-3 md:table-cell">
+                                                <p className="text-gray-900">{formatDate(invoice.issue_date)}</p>
+                                                <p className="text-xs text-gray-500">{t('dashboard.due')}: {formatDate(invoice.due_date)}</p>
+                                            </td>
+                                            <td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums text-gray-900">
+                                                {formatNumber(invoice.converted_total ?? invoice.total, 2)} <span className="text-xs font-normal text-gray-400">{displayCurrency}</span>
+                                            </td>
+                                            <td className="whitespace-nowrap px-5 py-3 text-right">
+                                                <Badge variant={statusBadgeVariants[invoice.status] || 'gray'}>{t(`dashboard.status_${invoice.status}`)}</Badge>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </Panel>
             </div>
         </AppLayout>
     );

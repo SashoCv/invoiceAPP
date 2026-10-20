@@ -1,29 +1,14 @@
 import { useState, useMemo } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
-import { Label } from '@/Components/ui/label';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/Components/ui/table';
+import StatCard from '@/Components/StatCard';
+import Panel from '@/Components/Dashboard/Panel';
+import MonthlyBars, { BarLegend } from '@/Components/Dashboard/MonthlyBars';
 import { useTranslation } from '@/hooks/use-translation';
-import { formatNumber } from '@/lib/utils';
-import {
-    DollarSign,
-    ShoppingCart,
-    ArrowUpDown,
-    Package,
-    ShoppingBag,
-    Users,
-    Hash,
-} from 'lucide-react';
+import { cn, formatNumber } from '@/lib/utils';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Package } from 'lucide-react';
 
 interface ArticleData {
     name: string;
@@ -47,6 +32,8 @@ interface Props {
     totalOrders: number;
     totalItems: number;
     avgOrderValue: number;
+    monthly: { month: string; revenue: number; orders: number }[];
+    repeatCustomers: number;
     displayCurrency: string;
     from: string;
     to: string;
@@ -62,6 +49,8 @@ export default function Profitability({
     totalOrders,
     totalItems,
     avgOrderValue,
+    monthly = [],
+    repeatCustomers = 0,
     displayCurrency,
     from,
     to,
@@ -129,286 +118,154 @@ export default function Profitability({
     const customerTotalPages = Math.ceil(sortedCustomers.length / perPage);
     const paginatedCustomers = sortedCustomers.slice((customerPage - 1) * perPage, customerPage * perPage);
 
-    const Pagination = ({ page, totalPages, onPageChange, total }: { page: number; totalPages: number; onPageChange: (p: number) => void; total: number }) => {
-        if (totalPages <= 1) return null;
+    const unmapped = articles.filter((a) => !a.mapped).length;
+    const maxRevenue = Math.max(1, ...articles.map((a) => a.revenue));
+    const chartSeries = [{ label: t('shopify.revenue'), color: 'bg-blue-600' }];
+    const bestMonth = monthly.reduce<(typeof monthly)[number] | null>((b, m) => (!b || m.revenue > b.revenue ? m : b), null);
 
-        const getPageNumbers = () => {
-            const pages: (number | '...')[] = [];
-            if (totalPages <= 7) {
-                return Array.from({ length: totalPages }, (_, i) => i + 1);
-            }
-            pages.push(1);
-            if (page > 3) pages.push('...');
-            for (let i = Math.max(2, page - 1); i <= Math.min(totalPages - 1, page + 1); i++) {
-                pages.push(i);
-            }
-            if (page < totalPages - 2) pages.push('...');
-            pages.push(totalPages);
-            return pages;
-        };
-
-        return (
-            <div className="flex items-center justify-between px-4 py-3 border-t">
-                <span className="text-sm text-gray-500">
-                    {(page - 1) * perPage + 1}-{Math.min(page * perPage, total)} / {total}
-                </span>
-                <div className="flex gap-1">
-                    <button
-                        className="px-3 py-1 text-sm rounded border border-input bg-background hover:bg-accent disabled:opacity-50 disabled:pointer-events-none"
-                        disabled={page <= 1}
-                        onClick={() => onPageChange(page - 1)}
-                    >
-                        &laquo;
-                    </button>
-                    {getPageNumbers().map((p, i) =>
-                        p === '...' ? (
-                            <span key={`ellipsis-${i}`} className="px-2 py-1 text-sm text-gray-400">…</span>
-                        ) : (
-                            <button
-                                key={p}
-                                className={`px-3 py-1 text-sm rounded border ${
-                                    p === page
-                                        ? 'bg-primary text-primary-foreground border-primary'
-                                        : 'border-input bg-background hover:bg-accent'
-                                }`}
-                                onClick={() => onPageChange(p)}
-                            >
-                                {p}
-                            </button>
-                        )
-                    )}
-                    <button
-                        className="px-3 py-1 text-sm rounded border border-input bg-background hover:bg-accent disabled:opacity-50 disabled:pointer-events-none"
-                        disabled={page >= totalPages}
-                        onClick={() => onPageChange(page + 1)}
-                    >
-                        &raquo;
-                    </button>
-                </div>
-            </div>
-        );
-    };
-
-    const SortableArticleHeader = ({ label, field }: { label: string; field: ArticleSortKey }) => (
-        <TableHead className="cursor-pointer select-none hover:bg-gray-50" onClick={() => handleArticleSort(field)}>
-            <div className="flex items-center gap-1">
+    const sortHead = (label: string, active: boolean, dir: 'asc' | 'desc', onClick: () => void, right = false) => (
+        <th className={cn('px-3 py-2.5 font-medium first:pl-5 last:pr-5', right ? 'text-right' : 'text-left')}>
+            <button type="button" onClick={onClick} className={cn('inline-flex items-center gap-1 hover:text-gray-800', active && 'text-gray-900')}>
                 {label}
-                <ArrowUpDown className="w-3 h-3 text-gray-400" />
-            </div>
-        </TableHead>
+                {active ? (dir === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />) : <ArrowUpDown className="h-3 w-3 text-gray-300" />}
+            </button>
+        </th>
     );
 
-    const SortableCustomerHeader = ({ label, field }: { label: string; field: CustomerSortKey }) => (
-        <TableHead className="cursor-pointer select-none hover:bg-gray-50" onClick={() => handleCustomerSort(field)}>
-            <div className="flex items-center gap-1">
-                {label}
-                <ArrowUpDown className="w-3 h-3 text-gray-400" />
+    const pager = (page: number, pages: number, total: number, onChange: (p: number) => void) => pages > 1 && (
+        <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3 text-xs text-gray-500">
+            <span className="tabular-nums">{(page - 1) * perPage + 1}–{Math.min(page * perPage, total)} {t('general.of')} {total}</span>
+            <div className="flex gap-1">
+                <Button type="button" variant="outline" size="icon" className="h-8 w-8" disabled={page <= 1} onClick={() => onChange(page - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+                <Button type="button" variant="outline" size="icon" className="h-8 w-8" disabled={page >= pages} onClick={() => onChange(page + 1)}><ChevronRight className="h-4 w-4" /></Button>
             </div>
-        </TableHead>
+        </div>
     );
 
     return (
         <AppLayout>
             <Head title={t('shopify.profitability_title')} />
 
-            <div>
-                {/* Page Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+            <div className="space-y-6">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                            <ShoppingBag className="w-6 h-6" />
-                            {t('shopify.profitability_title')}
-                        </h1>
-                        <p className="text-sm text-gray-500 mt-1">{t('shopify.profitability_subtitle')}</p>
+                        <h1 className="text-2xl font-semibold tracking-tight text-gray-900">{t('shopify.profitability_title')}</h1>
+                        <p className="mt-1 text-sm text-gray-500">{t('shopify.profitability_subtitle')}</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-2">
-                            <Label className="text-sm text-gray-500 whitespace-nowrap">{t('profitability.from')}</Label>
-                            <Input
-                                type="date"
-                                value={fromDate}
-                                onChange={(e) => setFromDate(e.target.value)}
-                                className="w-[150px] h-9"
-                            />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1">
+                            <span className="text-xs text-gray-500">{t('profitability.from')}</span>
+                            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
+                            <span className="text-xs text-gray-500">{t('profitability.to')}</span>
+                            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
                         </div>
-                        <div className="flex items-center gap-2">
-                            <Label className="text-sm text-gray-500 whitespace-nowrap">{t('profitability.to')}</Label>
-                            <Input
-                                type="date"
-                                value={toDate}
-                                onChange={(e) => setToDate(e.target.value)}
-                                className="w-[150px] h-9"
-                            />
-                        </div>
-                        <Button size="sm" onClick={applyFilter}>
-                            {t('profitability.apply')}
-                        </Button>
+                        <Button size="sm" className="h-9" onClick={applyFilter}>{t('profitability.apply')}</Button>
                     </div>
                 </div>
 
-                {/* Summary Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                    {/* Total Revenue */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-emerald-100 text-sm font-medium">{t('shopify.total_sales')}</p>
-                                    <p className="text-3xl font-bold mt-2">{formatNumber(totalRevenue, 0)}</p>
-                                    <p className="text-emerald-200 text-sm">{displayCurrency}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <DollarSign className="h-8 w-8" />
-                                </div>
-                            </div>
-                        </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="rounded-xl bg-slate-900 p-5 text-white shadow-sm">
+                        <p className="text-sm text-slate-300">{t('shopify.total_sales')}</p>
+                        <p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight">
+                            {formatNumber(totalRevenue, 0)}<span className="ml-1.5 text-base font-normal text-slate-400">{displayCurrency}</span>
+                        </p>
+                        {bestMonth && bestMonth.revenue > 0 && (
+                            <p className="mt-1 text-xs text-slate-400">{t('shopify.best_month')}: <span className="text-slate-200">{bestMonth.month}</span> · {formatNumber(bestMonth.revenue, 0)}</p>
+                        )}
                     </div>
-
-                    {/* Total Orders */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-blue-100 text-sm font-medium">{t('shopify.total_orders_count')}</p>
-                                    <p className="text-3xl font-bold mt-2">{totalOrders}</p>
-                                    <p className="text-blue-200 text-sm">{t('shopify.unique_customers')}: {customers.length}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <ShoppingCart className="h-8 w-8" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Total Items Sold */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-violet-500 to-purple-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-violet-100 text-sm font-medium">{t('shopify.total_items_sold')}</p>
-                                    <p className="text-3xl font-bold mt-2">{totalItems}</p>
-                                    <p className="text-violet-200 text-sm">{t('shopify.products')}: {articles.length}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <Hash className="h-8 w-8" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Avg Order Value */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-amber-500 to-orange-500 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-amber-100 text-sm font-medium">{t('shopify.avg_order_value')}</p>
-                                    <p className="text-3xl font-bold mt-2">{formatNumber(avgOrderValue, 0)}</p>
-                                    <p className="text-amber-200 text-sm">{displayCurrency}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <Users className="h-8 w-8" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <StatCard label={t('shopify.total_orders_count')} value={formatNumber(totalOrders, 0)}
+                        note={`${t('shopify.unique_customers')}: ${formatNumber(customers.length, 0)} · ${t('shopify.repeat_customers')}: ${repeatCustomers}`} />
+                    <StatCard label={t('shopify.total_items_sold')} value={formatNumber(totalItems, 0)} note={`${t('shopify.products')}: ${articles.length}`} />
+                    <StatCard label={t('shopify.avg_order_value')} value={formatNumber(avgOrderValue, 0)} unit={displayCurrency}
+                        note={totalOrders > 0 ? `${formatNumber(totalItems / totalOrders, 1)} ${t('shopify.items_per_order')}` : undefined} />
                 </div>
 
                 {totalOrders === 0 ? (
-                    <Card>
-                        <CardContent className="flex flex-col items-center justify-center py-16">
-                            <Package className="w-12 h-12 text-gray-300 mb-4" />
-                            <h3 className="text-lg font-medium text-gray-900">{t('shopify.no_sales_data')}</h3>
-                            <p className="text-sm text-gray-500 mt-1">{t('shopify.no_sales_data_description')}</p>
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        {/* Sales by Article */}
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>{t('shopify.sales_by_article')}</CardTitle>
-                            </CardHeader>
-                            <CardContent className="p-0">
-                                <div className="overflow-x-auto">
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <SortableArticleHeader label={t('shopify.product')} field="name" />
-                                                <SortableArticleHeader label={t('shopify.qty')} field="qty_sold" />
-                                                <SortableArticleHeader label={t('shopify.revenue')} field="revenue" />
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {paginatedArticles.map((article, i) => (
-                                                <TableRow key={i}>
-                                                    <TableCell>
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="font-medium">{article.name}</span>
-                                                            {!article.mapped && (
-                                                                <span className="text-xs text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">
-                                                                    {t('shopify.unmapped')}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>{formatNumber(article.qty_sold, 0)}</TableCell>
-                                                    <TableCell className="font-medium">{formatNumber(article.revenue, 0)}</TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </div>
-                                <Pagination page={articlePage} totalPages={articleTotalPages} onPageChange={setArticlePage} total={sortedArticles.length} />
-                            </CardContent>
-                        </Card>
-
-                        {/* Stats by Customer */}
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>{t('shopify.stats_by_customer')}</CardTitle>
-                            </CardHeader>
-                            <CardContent className="p-0">
-                                <div className="overflow-x-auto">
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <SortableCustomerHeader label={t('shopify.customer')} field="name" />
-                                                <SortableCustomerHeader label={t('shopify.orders_count')} field="orders" />
-                                                <SortableCustomerHeader label={t('shopify.items_count')} field="items" />
-                                                <SortableCustomerHeader label={t('shopify.total')} field="total" />
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {paginatedCustomers.map((customer, i) => (
-                                                <TableRow key={i}>
-                                                    <TableCell>
-                                                        <div>
-                                                            <p className="font-medium">{customer.name}</p>
-                                                            {customer.email && customer.email !== customer.name && (
-                                                                <p className="text-xs text-gray-500">{customer.email}</p>
-                                                            )}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>{customer.orders}</TableCell>
-                                                    <TableCell>{customer.items}</TableCell>
-                                                    <TableCell className="font-medium">{formatNumber(customer.total, 0)}</TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </div>
-                                <Pagination page={customerPage} totalPages={customerTotalPages} onPageChange={setCustomerPage} total={sortedCustomers.length} />
-                            </CardContent>
-                        </Card>
+                    <div className="flex flex-col items-center rounded-xl border border-gray-200 bg-white px-6 py-16 text-center shadow-sm">
+                        <Package className="h-8 w-8 text-gray-300" />
+                        <h3 className="mt-3 text-sm font-medium text-gray-900">{t('shopify.no_sales_data')}</h3>
+                        <p className="mt-1 text-sm text-gray-500">{t('shopify.no_sales_data_description')}</p>
                     </div>
+                ) : (
+                    <>
+                        <Panel title={t('shopify.sales_by_month')} subtitle={t('shopify.sales_by_month_hint')} action={<BarLegend series={chartSeries} />}>
+                            <MonthlyBars rows={monthly.map((m) => ({ label: m.month, values: [m.revenue] }))} series={chartSeries} unit={displayCurrency} emptyText={t('shopify.no_sales_data')} />
+                        </Panel>
+
+                        {unmapped > 0 && (
+                            <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                                <span className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{t('shopify.unmapped_warning', { count: String(unmapped) })}</span>
+                                <Link href="/settings/shopify" className="shrink-0 font-medium underline">{t('shopify.map_products')}</Link>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                            <Panel title={t('shopify.sales_by_article')}>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b border-gray-100 bg-gray-50/60 text-xs text-gray-500">
+                                                {sortHead(t('shopify.product'), articleSortKey === 'name', articleSortDir, () => handleArticleSort('name'))}
+                                                {sortHead(t('shopify.qty'), articleSortKey === 'qty_sold', articleSortDir, () => handleArticleSort('qty_sold'), true)}
+                                                {sortHead(t('shopify.revenue'), articleSortKey === 'revenue', articleSortDir, () => handleArticleSort('revenue'), true)}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {paginatedArticles.map((a, i) => (
+                                                <tr key={i} className="hover:bg-gray-50">
+                                                    <td className="max-w-[260px] py-2.5 pl-5 pr-3">
+                                                        <p className="flex items-center gap-2">
+                                                            <span className="truncate font-medium text-gray-900">{a.name}</span>
+                                                            {!a.mapped && <span className="shrink-0 rounded border border-amber-200 bg-amber-50 px-1 text-[10px] font-medium text-amber-700">{t('shopify.unmapped')}</span>}
+                                                        </p>
+                                                        <div className="mt-1.5 h-1 rounded-full bg-gray-100"><div className="h-1 rounded-full bg-blue-600" style={{ width: `${(a.revenue / maxRevenue) * 100}%` }} /></div>
+                                                    </td>
+                                                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-gray-600">{formatNumber(a.qty_sold, 0)}</td>
+                                                    <td className="whitespace-nowrap py-2.5 pl-3 pr-5 text-right font-medium tabular-nums text-gray-900">
+                                                        {formatNumber(a.revenue, 0)}
+                                                        <span className="block text-xs font-normal text-gray-400">{totalRevenue > 0 ? formatNumber((a.revenue / totalRevenue) * 100, 1) : 0}%</span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {pager(articlePage, articleTotalPages, sortedArticles.length, setArticlePage)}
+                            </Panel>
+
+                            <Panel title={t('shopify.stats_by_customer')}>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b border-gray-100 bg-gray-50/60 text-xs text-gray-500">
+                                                {sortHead(t('shopify.customer'), customerSortKey === 'name', customerSortDir, () => handleCustomerSort('name'))}
+                                                {sortHead(t('shopify.orders_count'), customerSortKey === 'orders', customerSortDir, () => handleCustomerSort('orders'), true)}
+                                                {sortHead(t('shopify.items_count'), customerSortKey === 'items', customerSortDir, () => handleCustomerSort('items'), true)}
+                                                {sortHead(t('shopify.total'), customerSortKey === 'total', customerSortDir, () => handleCustomerSort('total'), true)}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {paginatedCustomers.map((c, i) => (
+                                                <tr key={i} className="hover:bg-gray-50">
+                                                    <td className="max-w-[240px] py-2.5 pl-5 pr-3">
+                                                        <p className="truncate font-medium text-gray-900">{c.name}</p>
+                                                        {c.email && c.email !== c.name && <p className="truncate text-xs text-gray-500">{c.email}</p>}
+                                                    </td>
+                                                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-gray-600">
+                                                        {c.orders}
+                                                        {c.orders > 1 && <span className="ml-1.5 rounded bg-gray-100 px-1 text-[10px] text-gray-600">{t('shopify.repeat')}</span>}
+                                                    </td>
+                                                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-gray-600">{formatNumber(c.items, 0)}</td>
+                                                    <td className="whitespace-nowrap py-2.5 pl-3 pr-5 text-right font-medium tabular-nums text-gray-900">{formatNumber(c.total, 0)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {pager(customerPage, customerTotalPages, sortedCustomers.length, setCustomerPage)}
+                            </Panel>
+                        </div>
+                    </>
                 )}
             </div>
         </AppLayout>

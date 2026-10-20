@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/Components/ui/dropdown-menu';
 import { useTranslation } from '@/hooks/use-translation';
-import { cn, formatDate, formatNumber } from '@/lib/utils';
+import { cn, formatDate, formatNumber, formatDateTime } from '@/lib/utils';
 import { AlertTriangle, Download, FileCode2, FileJson, FileText, MoreHorizontal, QrCode, RefreshCw, Send, Settings } from 'lucide-react';
 import type { PaginatedData } from '@/types';
 
@@ -75,7 +75,7 @@ export default function EInvoicesIndex({ invoices, tab, counts, filters, ujp, in
             ) : (
                 <p className="mb-4 text-xs text-gray-500">
                     {t('efaktura.connected', { env: ujp.environment === 'production' ? t('efaktura.env_production') : t('efaktura.env_test') })}
-                    {ujp.last_sync_at ? ` · ${t('efaktura.last_sync')}: ${new Date(ujp.last_sync_at).toLocaleString('mk-MK')}` : ''}
+                    {ujp.last_sync_at ? ` · ${t('efaktura.last_sync')}: ${formatDateTime(ujp.last_sync_at)}` : ''}
                 </p>
             )}
 

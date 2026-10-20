@@ -1,18 +1,12 @@
 import { Head, Link } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/Components/ui/table';
+import { Button } from '@/Components/ui/button';
+import StatCard from '@/Components/StatCard';
+import Panel from '@/Components/Dashboard/Panel';
+import DocumentHeader, { DetailList } from '@/Components/Documents/DocumentHeader';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber, formatDate } from '@/lib/utils';
-import { Button } from '@/Components/ui/button';
-import { ArrowLeft, Download, PackageMinus, Pencil, Printer } from 'lucide-react';
+import { Download, Pencil, Printer } from 'lucide-react';
 
 interface Movement {
     id: number;
@@ -41,153 +35,89 @@ interface Props {
 
 export default function GoodsIssueShow({ issue, movements }: Props) {
     const { t } = useTranslation();
-
-    const totalCost = movements.reduce((sum, m) => {
-        if (!m.cost_price) return sum;
-        return sum + m.quantity * m.cost_price * (1 + (m.tax_rate || 0) / 100);
-    }, 0);
+    const client = issue.client ? issue.client.company || issue.client.name : null;
+    // Issues are stored with a positive quantity; value at the moving average cost (без ДДВ)
+    const lines = movements.map((m) => {
+        const qty = Math.abs(Number(m.quantity_after) - Number(m.quantity_before)) || Math.abs(Number(m.quantity));
+        return { ...m, qty, value: m.cost_price ? qty * Number(m.cost_price) : 0 };
+    });
+    const totalValue = lines.reduce((s, l) => s + l.value, 0);
 
     return (
         <AppLayout>
             <Head title={`${t('inventory.goods_issue')} ${issue.issue_number}`} />
 
-            <div className="max-w-4xl mx-auto">
-                <div className="mb-6">
-                    <Link
-                        href="/goods-issues"
-                        className="inline-flex items-center text-sm text-gray-500 hover:text-gray-700"
-                    >
-                        <ArrowLeft className="w-4 h-4 mr-1" />
-                        {t('inventory.back_to_issues')}
-                    </Link>
+            <div className="space-y-6">
+                <DocumentHeader
+                    backHref="/goods-issues"
+                    backLabel={t('inventory.back_to_issues')}
+                    title={issue.issue_number}
+                    subtitle={[formatDate(issue.date), client].filter(Boolean).join(' · ')}
+                    actions={
+                        <>
+                            <Button variant="ghost" className="text-gray-600" asChild>
+                                <a href={`/goods-issues/${issue.id}/pdf/preview`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5"><Printer className="h-4 w-4" />{t('invoices.print_pdf')}</a>
+                            </Button>
+                            <Button variant="outline" asChild>
+                                <a href={`/goods-issues/${issue.id}/pdf`} className="flex items-center gap-1.5"><Download className="h-4 w-4" />{t('inventory.download_pdf')}</a>
+                            </Button>
+                            <Button asChild>
+                                <Link href={`/goods-issues/${issue.id}/edit`} className="flex items-center gap-1.5"><Pencil className="h-4 w-4" />{t('inventory.edit_goods_issue')}</Link>
+                            </Button>
+                        </>
+                    }
+                />
+
+                <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+                    <StatCard label={t('inventory.cost_value')} value={formatNumber(totalValue, 2)} unit="MKD" note={t('inventory.issue_cost_note')} />
+                    <StatCard label={t('inventory.receipt_items')} value={String(movements.length)} />
                 </div>
 
-                <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 bg-orange-100 rounded-lg">
-                            <PackageMinus className="w-6 h-6 text-orange-600" />
-                        </div>
-                        <div>
-                            <h1 className="text-2xl font-bold text-gray-900">{issue.issue_number}</h1>
-                            <p className="text-sm text-gray-500">{formatDate(issue.date)}</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" asChild>
-                            <a href={`/goods-issues/${issue.id}/pdf`} className="gap-1.5">
-                                <Download className="w-4 h-4" />
-                                PDF
-                            </a>
-                        </Button>
-                        <Button variant="outline" size="sm" asChild>
-                            <a href={`/goods-issues/${issue.id}/pdf/preview`} target="_blank" className="gap-1.5">
-                                <Printer className="w-4 h-4" />
-                                {t('invoices.print_pdf')}
-                            </a>
-                        </Button>
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={`/goods-issues/${issue.id}/edit`} className="gap-1.5">
-                                <Pencil className="w-4 h-4" />
-                                {t('inventory.edit_goods_issue')}
-                            </Link>
-                        </Button>
-                    </div>
-                </div>
+                <Panel title={t('inventory.doc_details')}>
+                    <DetailList items={[
+                        { label: t('inventory.receipt_date'), value: formatDate(issue.date) },
+                        { label: t('inventory.issue_client'), value: issue.client ? <Link href={`/clients/${issue.client.id}`} className="text-blue-600 hover:text-blue-700">{client}</Link> : null },
+                        { label: t('inventory.receipt_notes'), value: issue.notes, wide: true },
+                    ]} />
+                </Panel>
 
-                <div className={`grid grid-cols-1 gap-4 mb-6 ${issue.client ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
-                    <Card>
-                        <CardContent className="pt-6">
-                            <p className="text-sm text-gray-500">{t('inventory.receipt_date')}</p>
-                            <p className="text-lg font-bold text-gray-900">{formatDate(issue.date)}</p>
-                        </CardContent>
-                    </Card>
-                    {issue.client && (
-                        <Card>
-                            <CardContent className="pt-6">
-                                <p className="text-sm text-gray-500">{t('inventory.issue_client')}</p>
-                                <p className="text-lg font-bold text-gray-900">{issue.client.company || issue.client.name}</p>
-                            </CardContent>
-                        </Card>
-                    )}
-                    <Card>
-                        <CardContent className="pt-6">
-                            <p className="text-sm text-gray-500">{t('inventory.receipt_items')}</p>
-                            <p className="text-lg font-bold text-gray-900">{movements.length}</p>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="pt-6">
-                            <p className="text-sm text-gray-500">{t('inventory.total_cost')}</p>
-                            <p className="text-lg font-bold text-emerald-600">{formatNumber(totalCost)} MKD</p>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {issue.notes && (
-                    <Card className="mb-6">
-                        <CardContent className="pt-6">
-                            <p className="text-sm text-gray-500 mb-1">{t('inventory.receipt_notes')}</p>
-                            <p className="text-gray-900">{issue.notes}</p>
-                        </CardContent>
-                    </Card>
-                )}
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('inventory.receipt_items')}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('inventory.name')}</TableHead>
-                                    <TableHead className="text-right">{t('inventory.quantity')}</TableHead>
-                                    <TableHead className="text-right">{t('inventory.cost_price')}</TableHead>
-                                    <TableHead className="text-right">{t('expenses.tax_rate')}</TableHead>
-                                    <TableHead className="text-right">{t('inventory.line_total')}</TableHead>
-                                    <TableHead className="text-right">{t('inventory.movement_before')}</TableHead>
-                                    <TableHead className="text-right">{t('inventory.movement_after')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {movements.map((movement) => (
-                                    <TableRow key={movement.id}>
-                                        <TableCell>
-                                            <span className="font-medium text-gray-900">
-                                                {movement.article?.name || '-'}
-                                            </span>
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            <span className="font-bold text-red-600">
-                                                -{formatNumber(movement.quantity)}
-                                            </span>
-                                            {movement.article?.unit && (
-                                                <span className="text-gray-500 ml-1">{movement.article.unit}</span>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="text-right text-gray-600">
-                                            {movement.cost_price ? formatNumber(movement.cost_price, 4) : '-'}
-                                        </TableCell>
-                                        <TableCell className="text-right text-gray-600">
-                                            {movement.tax_rate ? `${movement.tax_rate}%` : '0%'}
-                                        </TableCell>
-                                        <TableCell className="text-right font-bold text-gray-900">
-                                            {movement.cost_price
-                                                ? formatNumber(movement.quantity * movement.cost_price * (1 + (movement.tax_rate || 0) / 100), 4)
-                                                : '-'}
-                                        </TableCell>
-                                        <TableCell className="text-right text-gray-500">
-                                            {formatNumber(movement.quantity_before)}
-                                        </TableCell>
-                                        <TableCell className="text-right text-gray-500">
-                                            {formatNumber(movement.quantity_after)}
-                                        </TableCell>
-                                    </TableRow>
+                <Panel title={t('inventory.receipt_items')}>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="border-b border-gray-100 bg-gray-50/60 text-xs text-gray-500">
+                                    <th className="px-5 py-2.5 text-left font-medium">{t('inventory.name')}</th>
+                                    <th className="px-3 py-2.5 text-right font-medium">{t('inventory.quantity')}</th>
+                                    <th className="px-3 py-2.5 text-right font-medium">{t('inventory.cost_price')}</th>
+                                    <th className="px-3 py-2.5 text-right font-medium">{t('inventory.cost_value')}</th>
+                                    <th className="hidden px-3 py-2.5 text-right font-medium md:table-cell">{t('inventory.movement_before')}</th>
+                                    <th className="hidden px-5 py-2.5 text-right font-medium md:table-cell">{t('inventory.movement_after')}</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {lines.map((m) => (
+                                    <tr key={m.id} className="hover:bg-gray-50">
+                                        <td className="px-5 py-2.5 font-medium text-gray-900">
+                                            {m.article ? <Link href={`/inventory/${m.article.id}`} className="hover:text-blue-600">{m.article.name}</Link> : '-'}
+                                        </td>
+                                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-gray-900">{formatNumber(m.qty, 2)} <span className="text-xs text-gray-400">{m.article?.unit}</span></td>
+                                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-gray-600">{m.cost_price ? formatNumber(Number(m.cost_price), 2) : '—'}</td>
+                                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums text-gray-900">{m.cost_price ? formatNumber(m.value, 2) : '—'}</td>
+                                        <td className="hidden px-3 py-2.5 text-right tabular-nums text-gray-500 md:table-cell">{formatNumber(Number(m.quantity_before), 2)}</td>
+                                        <td className="hidden px-5 py-2.5 text-right tabular-nums text-gray-500 md:table-cell">{formatNumber(Number(m.quantity_after), 2)}</td>
+                                    </tr>
                                 ))}
-                            </TableBody>
-                        </Table>
-                    </CardContent>
-                </Card>
+                            </tbody>
+                            <tfoot>
+                                <tr className="border-t border-gray-200 bg-gray-50/60 font-semibold text-gray-900">
+                                    <td className="px-5 py-2.5" colSpan={3}>{t('inventory.card_total')}</td>
+                                    <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(totalValue, 2)}</td>
+                                    <td className="hidden md:table-cell" colSpan={2} />
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </Panel>
             </div>
         </AppLayout>
     );

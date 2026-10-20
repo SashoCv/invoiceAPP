@@ -34,4 +34,10 @@ return [
     // Languages
     'macedonian' => 'Македонски',
     'english' => 'English',
+    'per_page' => 'Per page',
+    'pagination_showing' => ':from–:to of :total',
+    'date_from' => 'From date',
+    'date_to' => 'To date',
+    'clear_filters' => 'Clear',
+    'of' => 'of',
 ];

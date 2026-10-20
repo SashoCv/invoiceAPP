@@ -1,31 +1,14 @@
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/Components/ui/card';
-import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/Components/ui/table';
+import Panel from '@/Components/Dashboard/Panel';
+import MonthlyBars, { BarLegend } from '@/Components/Dashboard/MonthlyBars';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import Pagination from '@/Components/Pagination';
 import { useTranslation } from '@/hooks/use-translation';
-import { formatNumber, formatDate } from '@/lib/utils';
+import { cn, formatNumber, formatDate } from '@/lib/utils';
 import type { PaginatedData } from '@/types';
-import {
-    Package,
-    Warehouse,
-    AlertTriangle,
-    XCircle,
-    CheckCircle,
-    ChevronRight,
-    TrendingUp,
-    ClipboardList,
-} from 'lucide-react';
+import { Package, AlertTriangle, CheckCircle, ChevronRight, ClipboardList, Plus, type LucideIcon } from 'lucide-react';
 
 interface Article {
     id: number;
@@ -78,19 +61,8 @@ interface Props {
     monthlyMovements: MonthlyMovement[];
 }
 
-const movementTypeVariants: Record<string, 'success' | 'destructive' | 'warning' | 'info'> = {
-    receipt: 'success',
-    issue: 'destructive',
-    adjustment: 'warning',
-    invoice_deduction: 'info',
-    shopify_deduction: 'info',
-};
-
-const stockStatusVariants: Record<string, 'success' | 'warning' | 'destructive'> = {
-    in_stock: 'success',
-    low_stock: 'warning',
-    out_of_stock: 'destructive',
-};
+/** Signed change from the before/after balances (some older issues were stored with a positive quantity) */
+const delta = (m: { quantity: number; quantity_before: number; quantity_after: number }) => Number(m.quantity_after) - Number(m.quantity_before);
 
 export default function WarehouseDashboard({
     totalItems,
@@ -106,482 +78,199 @@ export default function WarehouseDashboard({
 }: Props) {
     const { t } = useTranslation();
 
-    const maxMovement = Math.max(...monthlyMovements.map((m) => Math.max(m.receipts, m.issues))) || 1;
-    const inStockRate = totalItems > 0 ? Math.round((stockDistribution.in_stock / totalItems) * 100) : 0;
+    const share = (n: number) => (totalItems > 0 ? (n / totalItems) * 100 : 0);
+    const attention = lowStockCount + outOfStockCount;
+    const stockLevels = [
+        { key: 'in_stock', label: t('inventory.in_stock'), count: stockDistribution.in_stock, bar: 'bg-emerald-400' },
+        { key: 'low_stock', label: t('inventory.low_stock'), count: stockDistribution.low_stock, bar: 'bg-amber-400' },
+        { key: 'out_of_stock', label: t('inventory.out_of_stock'), count: stockDistribution.out_of_stock, bar: 'bg-red-400' },
+    ];
+    const chartSeries = [
+        { label: t('inventory.dashboard_receipts'), color: 'bg-blue-600' },
+        { label: t('inventory.dashboard_issues'), color: 'bg-gray-300' },
+    ];
 
     return (
         <AppLayout>
             <Head title={t('inventory.dashboard_title')} />
 
-            <div>
-                {/* Page Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+            <div className="space-y-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900">{t('inventory.dashboard_title')}</h1>
-                        <p className="text-sm text-gray-500 mt-1">{t('inventory.dashboard_subtitle')}</p>
+                        <h1 className="text-2xl font-semibold tracking-tight text-gray-900">{t('inventory.dashboard_title')}</h1>
+                        <p className="mt-1 text-sm text-gray-500">{t('inventory.dashboard_subtitle')}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="outline" asChild><Link href="/goods-issues/create">{t('inventory.new_goods_issue')}</Link></Button>
+                        <Button asChild><Link href="/goods-receipts/create" className="flex items-center gap-1.5"><Plus className="h-4 w-4" />{t('inventory.new_goods_receipt')}</Link></Button>
                     </div>
                 </div>
 
-                {/* Stat Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
-                    {/* Total Items */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-blue-100 text-sm font-medium">{t('inventory.dashboard_total_items')}</p>
-                                    <p className="text-4xl font-bold mt-2">{totalItems}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <Package className="h-8 w-8" />
-                                </div>
-                            </div>
-                            <div className="mt-4 flex items-center text-blue-100 text-sm">
-                                <span className="font-medium">{t('inventory.dashboard_tracked')}</span>
-                            </div>
+                {/* Клучни бројки — вредноста на залихата е истакната */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="rounded-xl bg-slate-900 p-5 text-white shadow-sm">
+                        <p className="text-sm text-slate-300">{t('inventory.dashboard_stock_value')}</p>
+                        <p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight">
+                            {formatNumber(totalStockValue, 0)}<span className="ml-1.5 text-base font-normal text-slate-400">MKD</span>
+                        </p>
+                        <p className="text-xs text-slate-400">{t('inventory.dashboard_total_value')}</p>
+                        <div className="mt-4 flex h-1.5 overflow-hidden rounded-full bg-white/10">
+                            {stockLevels.map((l) => <div key={l.key} className={l.bar} style={{ width: `${share(l.count)}%` }} />)}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400">
+                            {stockLevels.map((l) => (
+                                <span key={l.key} className="flex items-center gap-1"><span className={cn('h-1.5 w-1.5 rounded-full', l.bar)} />{l.label} <span className="tabular-nums text-slate-200">{l.count}</span></span>
+                            ))}
                         </div>
                     </div>
 
-                    {/* Stock Value */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-emerald-100 text-sm font-medium">{t('inventory.dashboard_stock_value')}</p>
-                                    <p className="text-3xl font-bold mt-2">{formatNumber(totalStockValue, 0)}</p>
-                                    <p className="text-emerald-200 text-sm">MKD</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <TrendingUp className="h-8 w-8" />
-                                </div>
-                            </div>
-                            <div className="mt-4 flex items-center text-emerald-100 text-sm">
-                                <span className="font-medium">{t('inventory.dashboard_total_value')}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Total Receipts Value */}
-                    <Link href="/goods-receipts" className="block">
-                        <div className="relative overflow-hidden bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-2xl shadow-lg p-6 text-white hover:shadow-xl transition-shadow">
-                            <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                            <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                            <div className="relative">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="text-indigo-100 text-sm font-medium">{t('inventory.total_receipts_value')}</p>
-                                        <p className="text-3xl font-bold mt-2">{formatNumber(totalReceiptsValue, 0)}</p>
-                                        <p className="text-indigo-200 text-sm">MKD</p>
-                                    </div>
-                                    <div className="bg-white/20 rounded-xl p-3">
-                                        <ClipboardList className="h-8 w-8" />
-                                    </div>
-                                </div>
-                                <div className="mt-4 flex items-center text-indigo-100 text-sm">
-                                    <span className="font-medium">{t('inventory.total_receipts_value_desc')}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </Link>
-
-                    {/* Low Stock */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-amber-500 to-orange-500 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-amber-100 text-sm font-medium">{t('inventory.dashboard_low_stock')}</p>
-                                    <p className="text-4xl font-bold mt-2">{lowStockCount}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <AlertTriangle className="h-8 w-8" />
-                                </div>
-                            </div>
-                            <div className="mt-4 flex items-center text-amber-100 text-sm">
-                                <span className="font-medium">{t('inventory.dashboard_needs_restock')}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Out of Stock */}
-                    <div className="relative overflow-hidden bg-gradient-to-br from-rose-500 to-red-600 rounded-2xl shadow-lg p-6 text-white">
-                        <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full" />
-                        <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-16 h-16 bg-white/10 rounded-full" />
-                        <div className="relative">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-rose-100 text-sm font-medium">{t('inventory.dashboard_out_of_stock')}</p>
-                                    <p className="text-4xl font-bold mt-2">{outOfStockCount}</p>
-                                </div>
-                                <div className="bg-white/20 rounded-xl p-3">
-                                    <XCircle className="h-8 w-8" />
-                                </div>
-                            </div>
-                            <div className="mt-4 flex items-center text-rose-100 text-sm">
-                                <span className="font-medium">{t('inventory.dashboard_unavailable')}</span>
-                            </div>
-                        </div>
-                    </div>
+                    <StatTile href="/inventory" icon={Package} label={t('inventory.dashboard_total_items')} value={String(totalItems)} note={t('inventory.dashboard_tracked')} />
+                    <StatTile href="/goods-receipts" icon={ClipboardList} label={t('inventory.total_receipts_value')} value={formatNumber(totalReceiptsValue, 0)} unit="MKD" note={t('inventory.total_receipts_value_desc')} />
+                    <StatTile href="/inventory" icon={AlertTriangle} label={t('inventory.dashboard_needs_restock')} value={String(attention)} alert={outOfStockCount > 0}
+                        note={`${lowStockCount} ${t('inventory.low_stock').toLowerCase()} · ${outOfStockCount} ${t('inventory.out_of_stock').toLowerCase()}`} />
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-                    {/* Monthly Movement Chart */}
-                    <Card className="lg:col-span-2">
-                        <CardHeader>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <CardTitle>{t('inventory.dashboard_monthly_movement')}</CardTitle>
-                                    <CardDescription>{t('inventory.dashboard_receipts_issues')}</CardDescription>
-                                </div>
-                                <div className="flex items-center gap-4">
-                                    <Badge variant="success" className="flex items-center gap-1.5">
-                                        <span className="w-2 h-2 bg-emerald-500 rounded-full" />
-                                        {t('inventory.dashboard_receipts')}
-                                    </Badge>
-                                    <Badge variant="destructive" className="flex items-center gap-1.5">
-                                        <span className="w-2 h-2 bg-rose-500 rounded-full" />
-                                        {t('inventory.dashboard_issues')}
-                                    </Badge>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-5">
-                                {monthlyMovements.map((item, index) => {
-                                    const recPercent = (item.receipts / maxMovement) * 100;
-                                    const issPercent = (item.issues / maxMovement) * 100;
-                                    return (
-                                        <div key={index} className="group">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <span className="text-sm font-medium text-gray-700">{item.month}</span>
-                                                <div className="flex items-center gap-4 text-sm">
-                                                    <span className="font-bold text-emerald-600">
-                                                        +{formatNumber(item.receipts, 0)}
-                                                    </span>
-                                                    <span className="font-bold text-rose-500">
-                                                        -{formatNumber(item.issues, 0)}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <div className="space-y-1.5">
-                                                <div className="overflow-hidden h-2.5 rounded-full bg-gray-100">
-                                                    <div
-                                                        className="h-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all duration-500 ease-out"
-                                                        style={{ width: `${recPercent}%` }}
-                                                    />
-                                                </div>
-                                                <div className="overflow-hidden h-2.5 rounded-full bg-gray-100">
-                                                    <div
-                                                        className="h-2.5 rounded-full bg-gradient-to-r from-rose-400 to-rose-500 transition-all duration-500 ease-out"
-                                                        style={{ width: `${issPercent}%` }}
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </CardContent>
-                    </Card>
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                    <Panel className="lg:col-span-2" title={t('inventory.dashboard_monthly_movement')} subtitle={t('inventory.dashboard_receipts_issues')} action={<BarLegend series={chartSeries} />}>
+                        <MonthlyBars rows={monthlyMovements.map((m) => ({ label: m.month, values: [m.receipts, m.issues] }))} series={chartSeries} emptyText={t('inventory.no_movements')} />
+                    </Panel>
 
-                    {/* Stock Distribution */}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t('inventory.dashboard_stock_status')}</CardTitle>
-                            <CardDescription>{t('inventory.dashboard_status_overview')}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-6">
-                                {/* In Stock */}
-                                <div className="flex items-center">
-                                    <div className="flex-shrink-0 w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center">
-                                        <CheckCircle className="w-6 h-6 text-emerald-600" />
-                                    </div>
-                                    <div className="ml-4 flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-sm font-medium text-gray-900">{t('inventory.in_stock')}</p>
-                                            <p className="text-lg font-bold text-emerald-600">{stockDistribution.in_stock}</p>
-                                        </div>
-                                        <div className="mt-1 overflow-hidden h-2 rounded-full bg-gray-100">
-                                            <div
-                                                className="h-2 rounded-full bg-emerald-500"
-                                                style={{ width: `${totalItems > 0 ? (stockDistribution.in_stock / totalItems) * 100 : 0}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Low Stock */}
-                                <div className="flex items-center">
-                                    <div className="flex-shrink-0 w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center">
-                                        <AlertTriangle className="w-6 h-6 text-amber-600" />
-                                    </div>
-                                    <div className="ml-4 flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-sm font-medium text-gray-900">{t('inventory.low_stock')}</p>
-                                            <p className="text-lg font-bold text-amber-600">{stockDistribution.low_stock}</p>
-                                        </div>
-                                        <div className="mt-1 overflow-hidden h-2 rounded-full bg-gray-100">
-                                            <div
-                                                className="h-2 rounded-full bg-amber-500"
-                                                style={{ width: `${totalItems > 0 ? (stockDistribution.low_stock / totalItems) * 100 : 0}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Out of Stock */}
-                                <div className="flex items-center">
-                                    <div className="flex-shrink-0 w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center">
-                                        <XCircle className="w-6 h-6 text-rose-600" />
-                                    </div>
-                                    <div className="ml-4 flex-1">
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-sm font-medium text-gray-900">{t('inventory.out_of_stock')}</p>
-                                            <p className="text-lg font-bold text-rose-600">{stockDistribution.out_of_stock}</p>
-                                        </div>
-                                        <div className="mt-1 overflow-hidden h-2 rounded-full bg-gray-100">
-                                            <div
-                                                className="h-2 rounded-full bg-rose-500"
-                                                style={{ width: `${totalItems > 0 ? (stockDistribution.out_of_stock / totalItems) * 100 : 0}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Summary */}
-                            <div className="mt-6 pt-6 border-t border-gray-100">
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-gray-500">{t('inventory.dashboard_in_stock_rate')}</span>
-                                    <span className="font-bold text-gray-900">{inStockRate}%</span>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* Low Stock Alerts */}
-                    <Card>
-                        <CardHeader>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <CardTitle>{t('inventory.dashboard_alerts')}</CardTitle>
-                                    <CardDescription>{t('inventory.dashboard_alerts_desc')}</CardDescription>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="p-0">
-                            {lowStockItems.length === 0 ? (
-                                <div className="py-8 text-center">
-                                    <CheckCircle className="mx-auto h-10 w-10 text-emerald-400" />
-                                    <p className="mt-3 text-sm text-gray-500">{t('inventory.dashboard_all_stocked')}</p>
-                                </div>
-                            ) : (
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('inventory.name')}</TableHead>
-                                            <TableHead className="text-right">{t('inventory.current_stock')}</TableHead>
-                                            <TableHead className="text-right">{t('inventory.low_stock_threshold')}</TableHead>
-                                            <TableHead>{t('inventory.status')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {lowStockItems.map((item) => (
-                                            <TableRow key={item.id}>
-                                                <TableCell>
-                                                    <span className="font-medium text-gray-900">{item.name}</span>
-                                                </TableCell>
-                                                <TableCell className="text-right font-bold">
-                                                    {formatNumber(item.stock_quantity)} {item.unit}
-                                                </TableCell>
-                                                <TableCell className="text-right text-gray-500">
-                                                    {formatNumber(item.low_stock_threshold)}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge variant={stockStatusVariants[item.stock_status] || 'gray'}>
-                                                        {t(`inventory.${item.stock_status}`)}
-                                                    </Badge>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    {/* Top Items by Value */}
-                    <Card>
-                        <CardHeader>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <CardTitle>{t('inventory.dashboard_top_items')}</CardTitle>
-                                    <CardDescription>{t('inventory.dashboard_top_items_desc')}</CardDescription>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="p-0">
-                            {topItemsByValue.length === 0 ? (
-                                <div className="py-8 text-center">
-                                    <Warehouse className="mx-auto h-10 w-10 text-gray-400" />
-                                    <p className="mt-3 text-sm text-gray-500">{t('inventory.no_items')}</p>
-                                </div>
-                            ) : (
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('inventory.name')}</TableHead>
-                                            <TableHead className="text-right">{t('inventory.stock_quantity')}</TableHead>
-                                            <TableHead className="text-right">{t('inventory.dashboard_avg_cost')}</TableHead>
-                                            <TableHead className="text-right">{t('inventory.dashboard_value')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {topItemsByValue.map((item) => (
-                                            <TableRow key={item.id}>
-                                                <TableCell>
-                                                    <span className="font-medium text-gray-900">{item.name}</span>
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    {formatNumber(item.stock_quantity)} {item.unit}
-                                                </TableCell>
-                                                <TableCell className="text-right text-gray-500">
-                                                    {formatNumber(item.price, 4)}
-                                                </TableCell>
-                                                <TableCell className="text-right font-bold text-gray-900">
-                                                    {formatNumber(item.stock_value ?? item.stock_quantity * item.price, 0)}
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Recent Movements */}
-                <Card className="mt-6">
-                    <CardHeader>
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <CardTitle>{t('inventory.dashboard_recent_movements')}</CardTitle>
-                                <CardDescription>{t('inventory.dashboard_recent_movements_desc')}</CardDescription>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-sm text-gray-500">{t('inventory.per_page')}:</span>
-                                    <Select
-                                        value={String(recentMovements.per_page)}
-                                        onValueChange={(value) => {
-                                            router.get('/warehouse', { per_page: value }, { preserveState: true, preserveScroll: true });
-                                        }}
-                                    >
-                                        <SelectTrigger className="w-[75px] h-8">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="10">10</SelectItem>
-                                            <SelectItem value="25">25</SelectItem>
-                                            <SelectItem value="50">50</SelectItem>
-                                            <SelectItem value="100">100</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <Button variant="secondary" asChild>
-                                    <Link href="/inventory" className="flex items-center gap-1.5">
-                                        {t('dashboard.view_all')}
-                                        <ChevronRight className="w-4 h-4" />
-                                    </Link>
-                                </Button>
-                            </div>
-                        </div>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        {recentMovements.data.length === 0 ? (
-                            <div className="py-8 text-center">
-                                <Warehouse className="mx-auto h-10 w-10 text-gray-400" />
-                                <p className="mt-3 text-sm text-gray-500">{t('inventory.no_movements')}</p>
+                    {/* Предупредувања за залиха */}
+                    <Panel title={t('inventory.dashboard_alerts')} subtitle={t('inventory.dashboard_alerts_desc')}>
+                        {lowStockItems.length === 0 ? (
+                            <div className="flex flex-col items-center px-6 py-10 text-center">
+                                <CheckCircle className="h-6 w-6 text-gray-300" />
+                                <p className="mt-2 text-sm text-gray-500">{t('inventory.dashboard_all_stocked')}</p>
                             </div>
                         ) : (
-                            <>
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('inventory.movement_date')}</TableHead>
-                                            <TableHead>{t('inventory.movement_item')}</TableHead>
-                                            <TableHead>{t('inventory.movement_type')}</TableHead>
-                                            <TableHead>{t('inventory.dashboard_reference')}</TableHead>
-                                            <TableHead className="text-right">{t('inventory.movement_quantity')}</TableHead>
-                                            <TableHead className="text-right">{t('inventory.movement_after')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {recentMovements.data.map((movement) => (
-                                            <TableRow key={movement.id}>
-                                                <TableCell className="text-sm text-gray-900">
-                                                    {formatDate(movement.created_at)}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <span className="font-medium text-gray-900">
-                                                        {movement.article?.name || '-'}
+                            <ul className="divide-y divide-gray-100">
+                                {lowStockItems.map((item) => {
+                                    const out = item.stock_status === 'out_of_stock';
+                                    const pct = item.low_stock_threshold > 0 ? Math.min(100, (item.stock_quantity / item.low_stock_threshold) * 100) : 0;
+                                    return (
+                                        <li key={item.id}>
+                                            <Link href={`/inventory/${item.id}`} className="block px-5 py-3 hover:bg-gray-50">
+                                                <div className="flex items-baseline justify-between gap-3">
+                                                    <span className="truncate text-sm font-medium text-gray-900">{item.name}</span>
+                                                    <span className={cn('shrink-0 text-sm font-semibold tabular-nums', out ? 'text-red-600' : 'text-gray-900')}>
+                                                        {formatNumber(item.stock_quantity, 0)} <span className="text-xs font-normal text-gray-400">/ {formatNumber(item.low_stock_threshold, 0)} {item.unit}</span>
                                                     </span>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge variant={movementTypeVariants[movement.type] || 'gray'}>
-                                                        {t(`inventory.type_${movement.type}`)}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell>
-                                                    {movement.invoice_number ? (
-                                                        <Link
-                                                            href={`/invoices/${movement.invoice_id}`}
-                                                            className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline"
-                                                        >
-                                                            {movement.invoice_number}
-                                                        </Link>
-                                                    ) : movement.notes && movement.type === 'shopify_deduction' ? (
-                                                        <span className="text-sm text-gray-500">{movement.notes}</span>
-                                                    ) : (
-                                                        <span className="text-sm text-gray-400">-</span>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <span className={`font-bold ${movement.quantity < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                                        {movement.quantity > 0 ? '+' : ''}{formatNumber(movement.quantity)}
-                                                    </span>
-                                                </TableCell>
-                                                <TableCell className="text-right text-gray-500">
-                                                    {formatNumber(movement.quantity_after)}
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
+                                                </div>
+                                                <div className="mt-1.5 h-1 rounded-full bg-gray-100">
+                                                    <div className={cn('h-1 rounded-full', out ? 'bg-red-500' : 'bg-amber-400')} style={{ width: `${pct}%` }} />
+                                                </div>
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </Panel>
+                </div>
 
-                                {recentMovements.last_page > 1 && (
-                                    <div className="px-6 py-4 border-t">
-                                        <Pagination
-                                            links={recentMovements.links}
-                                            from={recentMovements.from}
-                                            to={recentMovements.to}
-                                            total={recentMovements.total}
-                                        />
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                    {/* Најголема вредност на залиха */}
+                    <Panel title={t('inventory.dashboard_top_items')} subtitle={t('inventory.dashboard_top_items_desc')}>
+                        {topItemsByValue.length === 0 ? (
+                            <p className="px-5 py-10 text-center text-sm text-gray-500">{t('inventory.no_items')}</p>
+                        ) : (
+                            <ul className="divide-y divide-gray-100">
+                                {topItemsByValue.map((item) => {
+                                    const value = item.stock_value ?? item.stock_quantity * item.price;
+                                    return (
+                                        <li key={item.id}>
+                                            <Link href={`/inventory/${item.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-gray-50">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-sm font-medium text-gray-900">{item.name}</p>
+                                                    <p className="text-xs tabular-nums text-gray-500">{formatNumber(item.stock_quantity)} {item.unit} × {formatNumber(item.price, 2)}</p>
+                                                </div>
+                                                <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">{formatNumber(value, 0)} <span className="text-xs font-normal text-gray-400">MKD</span></span>
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </Panel>
+
+                    {/* Последни движења */}
+                    <Panel className="lg:col-span-2" title={t('inventory.dashboard_recent_movements')} subtitle={t('inventory.dashboard_recent_movements_desc')}
+                        action={<Link href="/inventory" className="flex shrink-0 items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700">{t('dashboard.view_all')}<ChevronRight className="h-4 w-4" /></Link>}>
+                        {recentMovements.data.length === 0 ? (
+                            <p className="px-5 py-10 text-center text-sm text-gray-500">{t('inventory.no_movements')}</p>
+                        ) : (
+                            <>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b border-gray-100 bg-gray-50/60 text-left text-xs text-gray-500">
+                                                <th className="px-5 py-2.5 font-medium">{t('inventory.movement_date')}</th>
+                                                <th className="px-3 py-2.5 font-medium">{t('inventory.movement_item')}</th>
+                                                <th className="hidden px-3 py-2.5 font-medium sm:table-cell">{t('inventory.movement_type')}</th>
+                                                <th className="hidden px-3 py-2.5 font-medium md:table-cell">{t('inventory.dashboard_reference')}</th>
+                                                <th className="px-3 py-2.5 text-right font-medium">{t('inventory.movement_quantity')}</th>
+                                                <th className="hidden px-5 py-2.5 text-right font-medium sm:table-cell">{t('inventory.movement_after')}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {recentMovements.data.map((m) => (
+                                                <tr key={m.id} className="hover:bg-gray-50">
+                                                    <td className="whitespace-nowrap px-5 py-2.5 text-gray-600">{formatDate(m.created_at)}</td>
+                                                    <td className="max-w-[220px] truncate px-3 py-2.5 font-medium text-gray-900">
+                                                        {m.article ? <Link href={`/inventory/${m.article.id}`} className="hover:text-blue-600">{m.article.name}</Link> : '-'}
+                                                    </td>
+                                                    <td className="hidden whitespace-nowrap px-3 py-2.5 text-gray-600 sm:table-cell">{t(`inventory.type_${m.type}`)}</td>
+                                                    <td className="hidden max-w-[200px] truncate px-3 py-2.5 md:table-cell">
+                                                        {m.invoice_number ? (
+                                                            <Link href={`/invoices/${m.invoice_id}`} className="text-blue-600 hover:text-blue-700">{m.invoice_number}</Link>
+                                                        ) : m.notes && m.type === 'shopify_deduction' ? (
+                                                            <span className="text-gray-500">{m.notes}</span>
+                                                        ) : <span className="text-gray-300">—</span>}
+                                                    </td>
+                                                    <td className={cn('whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums', delta(m) < 0 ? 'text-red-600' : 'text-emerald-700')}>
+                                                        {delta(m) > 0 ? '+' : ''}{formatNumber(delta(m), 2)}
+                                                    </td>
+                                                    <td className="hidden whitespace-nowrap px-5 py-2.5 text-right tabular-nums text-gray-500 sm:table-cell">{formatNumber(m.quantity_after)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div className="flex flex-col gap-3 border-t border-gray-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="flex items-center gap-2 whitespace-nowrap text-xs text-gray-500">
+                                        <span>{t('general.per_page')}</span>
+                                        <Select value={String(recentMovements.per_page)} onValueChange={(v) => router.get('/warehouse', { per_page: v }, { preserveState: true, preserveScroll: true })}>
+                                            <SelectTrigger className="h-8 w-[72px] text-xs"><SelectValue /></SelectTrigger>
+                                            <SelectContent>{[10, 25, 50, 100].map((v) => <SelectItem key={v} value={String(v)}>{v}</SelectItem>)}</SelectContent>
+                                        </Select>
                                     </div>
-                                )}
+                                    {recentMovements.last_page > 1 && (
+                                        <Pagination links={recentMovements.links} from={recentMovements.from} to={recentMovements.to} total={recentMovements.total} />
+                                    )}
+                                </div>
                             </>
                         )}
-                    </CardContent>
-                </Card>
+                    </Panel>
+                </div>
             </div>
         </AppLayout>
+    );
+}
+
+function StatTile({ href, icon: Icon, label, value, unit, note, alert }: {
+    href: string; icon: LucideIcon; label: string; value: string; unit?: string; note?: string; alert?: boolean;
+}) {
+    return (
+        <Link href={href} className={cn('group flex flex-col rounded-xl border bg-white p-5 shadow-sm transition-colors', alert ? 'border-red-200 hover:border-red-300' : 'border-gray-200 hover:border-gray-300')}>
+            <div className={cn('flex items-center gap-2 text-sm', alert ? 'text-red-700' : 'text-gray-600')}>
+                <span className={cn('flex h-7 w-7 items-center justify-center rounded-md', alert ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-600')}><Icon className="h-4 w-4" /></span>
+                {label}
+                <ChevronRight className="ml-auto h-4 w-4 text-gray-300 group-hover:text-gray-500" />
+            </div>
+            <p className={cn('mt-3 text-2xl font-semibold tabular-nums tracking-tight', alert ? 'text-red-600' : 'text-gray-900')}>
+                {value}{unit && <span className="ml-1.5 text-sm font-normal text-gray-400">{unit}</span>}
+            </p>
+            {note && <p className="text-xs text-gray-500">{note}</p>}
+        </Link>
     );
 }

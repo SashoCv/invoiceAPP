@@ -55,4 +55,8 @@ return [
     'status_draft' => 'Нацрт',
     'status_overdue' => 'Задоцнета',
     'status_cancelled' => 'Откажана',
+    'no_invoices' => 'Нема фактури во избраниот период.',
+    'margin' => 'маржа',
+    'expenses_label' => 'Трошоци',
+    'expenses_note' => 'внесени трошоци во периодот',
 ];

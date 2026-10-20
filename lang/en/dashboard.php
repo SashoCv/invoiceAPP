@@ -55,4 +55,8 @@ return [
     'status_draft' => 'Draft',
     'status_overdue' => 'Overdue',
     'status_cancelled' => 'Cancelled',
+    'no_invoices' => 'No invoices in the selected period.',
+    'margin' => 'margin',
+    'expenses_label' => 'Expenses',
+    'expenses_note' => 'expenses entered for the period',
 ];

@@ -33,6 +33,18 @@ class GoodsIssueController extends Controller implements HasMiddleware
             $query->where('date', '<=', $request->input('date_to'));
         }
 
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+            $query->where(fn ($q) => $q->where('issue_number', 'like', "%{$search}%")
+                ->orWhere('notes', 'like', "%{$search}%")
+                ->orWhereHas('client', fn ($c) => $c->where('company', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%")));
+        }
+
+        $summary = [
+            'count' => (clone $query)->count(),
+            'this_month' => $request->user()->goodsIssues()->where('date', '>=', now()->startOfMonth()->toDateString())->count(),
+        ];
+
         $receipts = $query
             ->with('client:id,name,company')
             ->withCount('movements')
@@ -43,9 +55,11 @@ class GoodsIssueController extends Controller implements HasMiddleware
 
         return Inertia::render('Inventory/GoodsIssues/Index', [
             'issues' => $receipts,
+            'summary' => $summary,
             'filters' => [
                 'date_from' => $request->input('date_from', ''),
                 'date_to' => $request->input('date_to', ''),
+                'search' => $request->input('search', ''),
             ],
         ]);
     }

@@ -56,6 +56,27 @@ class InventoryItemController extends Controller implements HasMiddleware
             });
         }
 
+        // Набавна (moving average) per article, as of the chosen date — same basis as the accounting reports
+        $valuationDate = ($asOfDate ?? now())->toDateString();
+        $balances = app(\App\Services\StockValuationService::class)->balancesAt($request->user()->id, $valuationDate);
+        $unitCost = fn (int $id) => isset($balances[$id]) && $balances[$id]['qty'] > 0 ? $balances[$id]['value'] / $balances[$id]['qty'] : null;
+        $items->getCollection()->transform(function (Article $item) use ($unitCost) {
+            $cost = $unitCost($item->id);
+            $item->setAttribute('unit_cost', $cost !== null ? round($cost, 4) : null);
+            $item->setAttribute('stock_value', $cost !== null ? round(max(0, (float) $item->stock_quantity) * $cost, 2) : null);
+
+            return $item;
+        });
+
+        // Totals over all tracked articles (not just this page)
+        $tracked = $request->user()->articles()->where('track_inventory', true)->get(['id', 'stock_quantity', 'low_stock_threshold']);
+        $summary = [
+            'items' => $tracked->count(),
+            'value' => round($tracked->sum(fn ($a) => max(0, (float) ($asOfDate ? ($balances[$a->id]['qty'] ?? 0) : $a->stock_quantity)) * ($unitCost($a->id) ?? 0)), 2),
+            'low' => $tracked->filter(fn ($a) => $a->stock_quantity > 0 && $a->stock_quantity <= $a->low_stock_threshold)->count(),
+            'out' => $tracked->filter(fn ($a) => $a->stock_quantity <= 0)->count(),
+        ];
+
         // Articles not yet tracked (for "add to warehouse" dropdown)
         $untrackedArticles = $request->user()->articles()
             ->where('track_inventory', false)
@@ -93,8 +114,9 @@ class InventoryItemController extends Controller implements HasMiddleware
             'untrackedArticles' => $untrackedArticles,
             'bundles' => $bundles,
             'movements' => $movements,
+            'summary' => $summary,
             'filters' => $request->only([
-                'search', 'stock_status', 'per_page', 'sort', 'dir',
+                'tab', 'search', 'stock_status', 'per_page', 'sort', 'dir',
                 'movement_type', 'movement_from', 'movement_to', 'as_of_date',
             ]),
         ]);

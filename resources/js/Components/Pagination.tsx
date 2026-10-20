@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/hooks/use-translation';
 
 interface PaginationLink {
     url: string | null;
@@ -18,14 +19,13 @@ interface PaginationProps {
 }
 
 export default function Pagination({ links, from, to, total, className }: PaginationProps) {
+    const { t } = useTranslation();
     if (links.length <= 3) return null;
 
     return (
-        <div className={cn('flex items-center justify-between', className)}>
-            <p className="text-sm text-muted-foreground">
-                Showing <span className="font-medium">{from}</span> to{' '}
-                <span className="font-medium">{to}</span> of{' '}
-                <span className="font-medium">{total}</span> results
+        <div className={cn('flex flex-wrap items-center justify-between gap-3', className)}>
+            <p className="text-sm tabular-nums text-muted-foreground">
+                {t('general.pagination_showing', { from: String(from), to: String(to), total: String(total) })}
             </p>
 
             <nav className="flex items-center gap-1">

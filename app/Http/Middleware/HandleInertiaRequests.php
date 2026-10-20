@@ -82,6 +82,10 @@ class HandleInertiaRequests extends Middleware
             $translations = [];
             foreach (glob($path . '/*.php') as $file) {
                 $key = basename($file, '.php');
+                // Server-side messages only — not needed in the page props
+                if (in_array($key, ['validation', 'auth', 'passwords', 'pagination'], true)) {
+                    continue;
+                }
                 $translations[$key] = require $file;
             }
             return $translations;

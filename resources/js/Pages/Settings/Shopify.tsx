@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatDateTime } from '@/lib/utils';
 import { Head, useForm, router } from '@inertiajs/react';
 import SettingsLayout from '@/Components/SettingsLayout';
 import { Button } from '@/Components/ui/button';
@@ -213,7 +214,7 @@ export default function Shopify({ connection, mappings, unmappedPending, article
 
                                 {connection.last_synced_at && (
                                     <p className="text-sm text-gray-500">
-                                        {t('shopify.last_synced')}: {new Date(connection.last_synced_at).toLocaleString()}
+                                        {t('shopify.last_synced')}: {formatDateTime(connection.last_synced_at)}
                                     </p>
                                 )}
 

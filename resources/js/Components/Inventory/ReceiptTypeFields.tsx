@@ -2,6 +2,7 @@ import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { useTranslation } from '@/hooks/use-translation';
+import { formatNumber } from '@/lib/utils';
 
 export type ReceiptType = 'purchase' | 'customer_return' | 'opening';
 
@@ -36,11 +37,11 @@ export default function ReceiptTypeFields({ data, setData, invoices, suppliers =
     const supplier = suppliers.find((s) => String(s.id) === data.supplier_id);
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <>
             <div>
-                <Label>{t('inventory.receipt_type')}</Label>
+                <Label className="text-sm text-gray-700">{t('inventory.receipt_type')}</Label>
                 <Select value={data.type} onValueChange={(v) => setData('type', v)}>
-                    <SelectTrigger className="mt-1">
+                    <SelectTrigger className="mt-1.5">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -51,26 +52,11 @@ export default function ReceiptTypeFields({ data, setData, invoices, suppliers =
                 </Select>
             </div>
 
-            {data.type === 'purchase' && (
-                <div>
-                    <Label>{t('inventory.dependent_costs')}</Label>
-                    <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={data.dependent_costs}
-                        onChange={(e) => setData('dependent_costs', e.target.value)}
-                        className="mt-1"
-                        error={errors.dependent_costs}
-                    />
-                    <p className="mt-1 text-xs text-gray-500">{t('inventory.dependent_costs_hint')}</p>
-                </div>
-            )}
 
             {data.type === 'purchase' && suppliers.length > 0 && (
                 <>
                     <div>
-                        <Label>{t('partners.supplier')}</Label>
+                        <Label className="text-sm text-gray-700">{t('partners.supplier')}</Label>
                         <Select
                             value={data.supplier_id || '__none__'}
                             onValueChange={(v) => {
@@ -78,7 +64,7 @@ export default function ReceiptTypeFields({ data, setData, invoices, suppliers =
                                 setData('incoming_invoice_id', '');
                             }}
                         >
-                            <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                            <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="__none__">{t('partners.none')}</SelectItem>
                                 {suppliers.map((s) => (
@@ -88,18 +74,18 @@ export default function ReceiptTypeFields({ data, setData, invoices, suppliers =
                         </Select>
                     </div>
                     <div>
-                        <Label>{t('partners.incoming_invoice')}</Label>
+                        <Label className="text-sm text-gray-700">{t('partners.incoming_invoice')}</Label>
                         <Select
                             value={data.incoming_invoice_id || '__none__'}
                             onValueChange={(v) => setData('incoming_invoice_id', v === '__none__' ? '' : v)}
                             disabled={!supplier || supplier.invoices.length === 0}
                         >
-                            <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                            <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="__none__">{t('partners.none')}</SelectItem>
                                 {supplier?.invoices.map((i) => (
                                     <SelectItem key={i.id} value={String(i.id)}>
-                                        {i.number} · {i.date} · {i.amount.toLocaleString('mk-MK')}
+                                        {i.number} · {i.date} · {formatNumber(i.amount, 2)}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -108,11 +94,27 @@ export default function ReceiptTypeFields({ data, setData, invoices, suppliers =
                 </>
             )}
 
+            {data.type === 'purchase' && (
+                <div>
+                    <Label className="text-sm text-gray-700">{t('inventory.dependent_costs_label')}</Label>
+                    <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={data.dependent_costs}
+                        onChange={(e) => setData('dependent_costs', e.target.value)}
+                        className="mt-1.5"
+                        error={errors.dependent_costs}
+                    />
+                    <p className="mt-1 text-xs text-gray-500">{t('inventory.dependent_costs_hint')}</p>
+                </div>
+            )}
+
             {data.type === 'customer_return' && (
                 <div>
-                    <Label>{t('inventory.return_invoice')}</Label>
+                    <Label className="text-sm text-gray-700">{t('inventory.return_invoice')}</Label>
                     <Select value={data.invoice_id || '__none__'} onValueChange={(v) => setData('invoice_id', v === '__none__' ? '' : v)}>
-                        <SelectTrigger className="mt-1">
+                        <SelectTrigger className="mt-1.5">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -127,8 +129,8 @@ export default function ReceiptTypeFields({ data, setData, invoices, suppliers =
             )}
 
             {data.type === 'opening' && (
-                <p className="self-end text-xs text-gray-500">{t('inventory.receipt_type_opening_hint')}</p>
+                <p className="self-end text-xs text-gray-500 sm:col-span-2">{t('inventory.receipt_type_opening_hint')}</p>
             )}
-        </div>
+        </>
     );
 }

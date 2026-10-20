@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/Components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { useTranslation } from '@/hooks/use-translation';
-import { cn } from '@/lib/utils';
+import { cn, formatDateTime } from '@/lib/utils';
 import type { PaginatedData } from '@/types';
 
 interface Row { id: number; actor: string | null; action: string; subject_type: string; subject_id: number; label: string | null; changes: Record<string, unknown> | null; ip: string | null; created_at: string }
@@ -47,7 +47,7 @@ export default function Audit({ rows, types, filters }: { rows: PaginatedData<Ro
                         <TableBody>
                             {rows.data.map((r) => (
                                 <TableRow key={r.id}>
-                                    <TableCell className="whitespace-nowrap text-xs text-gray-500">{new Date(r.created_at).toLocaleString('mk-MK')}</TableCell>
+                                    <TableCell className="whitespace-nowrap text-xs text-gray-500">{formatDateTime(r.created_at)}</TableCell>
                                     <TableCell className="text-sm">{r.actor ?? '—'}</TableCell>
                                     <TableCell className={cn('text-sm font-medium', TONE[r.action])}>{t(`books.action_${r.action}`)}</TableCell>
                                     <TableCell className="text-sm">{r.label ?? `${r.subject_type} #${r.subject_id}`}</TableCell>

@@ -161,4 +161,12 @@ return [
     'audit_import_all_confirm' => 'Import all :count orders and deduct the stock? This takes about half a second per order.',
     'audit_imported_all' => ':count orders imported.',
     'audit_import_failed' => 'Failed: :list',
+    'best_month' => 'Best month',
+    'repeat_customers' => 'repeat',
+    'items_per_order' => 'items per order',
+    'sales_by_month' => 'Sales by month',
+    'sales_by_month_hint' => 'Total of the orders in each month',
+    'unmapped_warning' => ':count Shopify products are not linked to an article — their stock is not deducted from the warehouse.',
+    'map_products' => 'Link products',
+    'repeat' => 'repeat',
 ];
