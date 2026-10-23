@@ -7,6 +7,7 @@ import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import StatCard from '@/Components/StatCard';
 import Panel from '@/Components/Dashboard/Panel';
+import DeleteConfirmDialog from '@/Components/DeleteConfirmDialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import {
     Dialog,
@@ -17,7 +18,7 @@ import {
 } from '@/Components/ui/dialog';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatNumber, formatDate } from '@/lib/utils';
-import { ArrowLeft, FileText, PackagePlus, Pencil } from 'lucide-react';
+import { ArrowLeft, FileText, PackagePlus, Pencil, Trash2 } from 'lucide-react';
 import type { Article, StockMovement } from '@/types';
 
 interface CardRow {
@@ -66,6 +67,8 @@ export default function ShowInventoryItem({ item, movements, avgCost, card }: Sh
     const cardEnd = card.length ? card[card.length - 1] : null;
     const metgUrl = card.length ? `/accounting-reports/metg/${item.id}?date_from=${card[0].date}&date_to=${todayStr()}` : null;
     const [adjustOpen, setAdjustOpen] = useState(false);
+    const [deleting, setDeleting] = useState<StockMovement | null>(null);
+    const hasDeletable = movements.some((m) => m.deletable);
 
     const adjustForm = useForm({
         type: 'receipt',
@@ -223,6 +226,7 @@ export default function ShowInventoryItem({ item, movements, avgCost, card }: Sh
                                         <th className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">{t('inventory.movement_before')}</th>
                                         <th className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">{t('inventory.movement_after')}</th>
                                         <th className="hidden px-5 py-2.5 text-left font-medium md:table-cell">{t('inventory.movement_notes')}</th>
+                                        {hasDeletable && <th className="w-12 pr-3"><span className="sr-only">{t('inventory.actions')}</span></th>}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
@@ -239,6 +243,16 @@ export default function ShowInventoryItem({ item, movements, avgCost, card }: Sh
                                             <td className="hidden px-3 py-2.5 text-right tabular-nums text-gray-500 sm:table-cell">{formatNumber(Number(m.quantity_before), 2)}</td>
                                             <td className="hidden px-3 py-2.5 text-right tabular-nums text-gray-500 sm:table-cell">{formatNumber(Number(m.quantity_after), 2)}</td>
                                             <td className="hidden max-w-xs truncate px-5 py-2.5 text-gray-500 md:table-cell">{m.notes || <span className="text-gray-300">—</span>}</td>
+                                            {hasDeletable && (
+                                                <td className="py-1.5 pr-3 text-right">
+                                                    {m.deletable && (
+                                                        <button type="button" onClick={() => setDeleting(m)} title={t('inventory.delete_movement')} aria-label={t('inventory.delete_movement')}
+                                                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40">
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </button>
+                                                    )}
+                                                </td>
+                                            )}
                                         </tr>
                                     ))}
                                 </tbody>
@@ -247,6 +261,21 @@ export default function ShowInventoryItem({ item, movements, avgCost, card }: Sh
                     )}
                 </Panel>
             </div>
+
+            {deleting && (
+                <DeleteConfirmDialog
+                    open={!!deleting}
+                    onOpenChange={(open) => !open && setDeleting(null)}
+                    title={t('inventory.delete_movement_title')}
+                    description={t('inventory.delete_movement_desc', {
+                        date: formatDate(deleting.document_date || deleting.created_at),
+                        change: `${delta(deleting) > 0 ? '+' : ''}${formatNumber(delta(deleting), 2)}`,
+                        stock: formatNumber(Number(item.stock_quantity) - delta(deleting), 2),
+                        unit: item.unit,
+                    })}
+                    deleteUrl={`/inventory/${item.id}/movements/${deleting.id}`}
+                />
+            )}
 
             {/* Stock Adjustment Dialog */}
             <Dialog open={adjustOpen} onOpenChange={setAdjustOpen}>
