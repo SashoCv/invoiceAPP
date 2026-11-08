@@ -63,7 +63,7 @@ class ProfitabilityController extends Controller
             ->whereNull('bundle_id')
             ->whereHas('invoice', function ($q) use ($user, $fromDate, $toDate) {
                 $q->where('user_id', $user->id)
-                    ->where('status', '!=', 'cancelled')
+                    ->whereNotIn('status', ['cancelled', 'draft'])
                     ->whereBetween('issue_date', [$fromDate, $toDate]);
             })
             ->join('invoices', 'invoice_items.invoice_id', '=', 'invoices.id')

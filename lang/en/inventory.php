@@ -212,7 +212,7 @@ return [
     'receipt_number' => 'Receipt Number',
     'receipt_date' => 'Date',
     'receipt_notes' => 'Notes',
-    'receipt_notes_placeholder' => 'Supplier, document number...',
+    'receipt_notes_placeholder' => 'Note for the receipt (optional)',
     'cost_price' => 'Cost Price',
     'selling_price' => 'Selling Price',
     'line_total' => 'Total',
@@ -321,4 +321,9 @@ return [
     'components_separate' => 'Sold separately',
     'bundle_price_desc' => 'Bundle price excluding VAT.',
     'bundle_vs_separate' => 'Compared with the separate prices',
+    'supplier_required' => 'Choose a supplier (or add a new one).',
+    'select_supplier' => 'Choose a supplier…',
+    'no_suppliers' => 'No suppliers — add a new one',
+    'supplier_document' => 'Supplier document no.',
+    'supplier_document_placeholder' => 'e.g. 245/2026',
 ];

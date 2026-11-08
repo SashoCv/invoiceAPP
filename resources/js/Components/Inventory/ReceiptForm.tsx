@@ -8,8 +8,9 @@ import Panel from '@/Components/Dashboard/Panel';
 import DocumentHeader from '@/Components/Documents/DocumentHeader';
 import ReceiptTypeFields, { type ReceiptType, type SupplierOption } from '@/Components/Inventory/ReceiptTypeFields';
 import { useTranslation } from '@/hooks/use-translation';
-import { cn, formatNumber, sanitizeIntegerInput } from '@/lib/utils';
+import { cn, formatNumber, sanitizeDecimalInput } from '@/lib/utils';
 import { Plus, Trash2 } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 export interface ArticleOption {
     id: number;
@@ -33,6 +34,7 @@ export interface ReceiptValues {
     invoice_id: string;
     dependent_costs: string;
     supplier_id: string;
+    supplier_document?: string;
     incoming_invoice_id: string;
 }
 
@@ -60,14 +62,11 @@ export default function ReceiptForm({ title, subtitle, backHref, backLabel, subm
     const err = errors as Record<string, string | undefined>;
 
     const update = (index: number, field: keyof ReceiptLine, value: string) => {
-        if (field === 'quantity') value = sanitizeIntegerInput(value);
+        if (field === 'quantity') value = sanitizeDecimalInput(value);
         const next = [...lines];
         next[index] = { ...next[index], [field]: value };
-        // A new article starts from its selling price — the user replaces it with the supplier's price
-        if (field === 'article_id' && value) {
-            const article = articles.find((a) => a.id === Number(value));
-            if (article && !next[index].cost_price) next[index].cost_price = String(article.price);
-        }
+        // Набавната цена ја внесува корисникот од фактурата на добавувачот —
+        // порано се пополнуваше продажната цена, што лесно остануваше погрешно.
         setLines(next);
     };
 
@@ -80,18 +79,19 @@ export default function ReceiptForm({ title, subtitle, backHref, backLabel, subm
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        const items = lines
-            .filter((l) => l.article_id && l.quantity && (l.cost_price || data.type === 'customer_return'))
-            .map((l) => ({
-                article_id: Number(l.article_id),
-                quantity: parseInt(l.quantity, 10),
-                cost_price: l.cost_price === '' ? null : parseFloat(l.cost_price),
-                tax_rate: parseFloat(l.tax_rate) || 0,
-            }));
-        if (items.length === 0) {
+        // Целосно празни редови (без артикл) се игнорираат; редот со артикл секогаш се праќа,
+        // за серверот да каже што недостасува, а грешката да стои на вистинскиот ред.
+        const sent = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.article_id);
+        if (sent.length === 0) {
             setError('items' as never, t('inventory.items_required'));
             return;
         }
+        const items = sent.map(({ l }) => ({
+            article_id: Number(l.article_id),
+            quantity: l.quantity === '' ? null : parseFloat(l.quantity),
+            cost_price: l.cost_price === '' ? null : parseFloat(l.cost_price),
+            tax_rate: parseFloat(l.tax_rate) || 0,
+        }));
         setSubmitting(true);
         router[method](action, {
             date: data.date,
@@ -100,10 +100,16 @@ export default function ReceiptForm({ title, subtitle, backHref, backLabel, subm
             invoice_id: data.invoice_id || null,
             dependent_costs: data.dependent_costs || 0,
             supplier_id: data.supplier_id || null,
+            supplier_document: data.supplier_document || null,
             incoming_invoice_id: data.incoming_invoice_id || null,
             items,
         }, {
-            onError: (errs) => Object.entries(errs).forEach(([k, v]) => setError(k as never, v as string)),
+            // items.{испратен индекс}.* → items.{ред на екранот}.*
+            onError: (errs) => Object.entries(errs).forEach(([k, v]) => {
+                const m = /^items\.(\d+)\.(.+)$/.exec(k);
+                const key = m && sent[Number(m[1])] ? `items.${sent[Number(m[1])].i}.${m[2]}` : k;
+                setError(key as never, v as string);
+            }),
             onFinish: () => setSubmitting(false),
         });
     };
@@ -118,10 +124,10 @@ export default function ReceiptForm({ title, subtitle, backHref, backLabel, subm
                 <div className="grid grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-2 lg:grid-cols-4">
                     <div>
                         <Label htmlFor="date" className="text-sm text-gray-700">{t('inventory.receipt_date')}<span className="ml-0.5 text-red-500">*</span></Label>
-                        <Input id="date" type="date" value={data.date} onChange={(e) => setData('date', e.target.value)} className="mt-1.5" error={err.date} />
+                        <DateInput id="date"  value={data.date} onChange={(e) => setData('date', e.target.value)} className="mt-1.5" error={err.date} />
                     </div>
                     <ReceiptTypeFields
-                        data={{ type: data.type, invoice_id: data.invoice_id, dependent_costs: data.dependent_costs, supplier_id: data.supplier_id, incoming_invoice_id: data.incoming_invoice_id }}
+                        data={{ type: data.type, invoice_id: data.invoice_id, dependent_costs: data.dependent_costs, supplier_id: data.supplier_id, supplier_document: data.supplier_document ?? '', incoming_invoice_id: data.incoming_invoice_id }}
                         setData={(field, value) => setData(field as keyof ReceiptValues, value as never)}
                         invoices={invoices}
                         suppliers={suppliers}
@@ -160,7 +166,7 @@ export default function ReceiptForm({ title, subtitle, backHref, backLabel, subm
                                             <ArticleSelect value={l.article_id} articles={articles} used={used} onChange={(v) => update(i, 'article_id', v)} error={err[`items.${i}.article_id`]} />
                                         </td>
                                         <td className={cell}>
-                                            <Input type="number" step="1" min="1" inputMode="numeric" value={l.quantity} onChange={(e) => update(i, 'quantity', e.target.value)} placeholder="0" className="text-right tabular-nums" error={err[`items.${i}.quantity`]} />
+                                            <Input type="text" inputMode="decimal" value={l.quantity} onChange={(e) => update(i, 'quantity', e.target.value)} placeholder="0" className="text-right tabular-nums" error={err[`items.${i}.quantity`]} />
                                         </td>
                                         <td className={cell}>
                                             <Input type="number" step="any" min="0" value={l.cost_price} onChange={(e) => update(i, 'cost_price', e.target.value)} placeholder="0,00" className="text-right tabular-nums" error={err[`items.${i}.cost_price`]} />
@@ -196,7 +202,7 @@ export default function ReceiptForm({ title, subtitle, backHref, backLabel, subm
                             <ArticleSelect value={l.article_id} articles={articles} used={used} onChange={(v) => update(i, 'article_id', v)} error={err[`items.${i}.article_id`]} />
                             <div className="grid grid-cols-3 gap-2">
                                 <MobileField label={t('inventory.quantity')}>
-                                    <Input type="number" step="1" min="1" inputMode="numeric" value={l.quantity} onChange={(e) => update(i, 'quantity', e.target.value)} placeholder="0" error={err[`items.${i}.quantity`]} />
+                                    <Input type="text" inputMode="decimal" value={l.quantity} onChange={(e) => update(i, 'quantity', e.target.value)} placeholder="0" error={err[`items.${i}.quantity`]} />
                                 </MobileField>
                                 <MobileField label={t('inventory.cost_price')}>
                                     <Input type="number" step="any" min="0" inputMode="decimal" value={l.cost_price} onChange={(e) => update(i, 'cost_price', e.target.value)} placeholder="0,00" error={err[`items.${i}.cost_price`]} />

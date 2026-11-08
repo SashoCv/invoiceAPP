@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import ObligationsCard, { type Obligation } from '@/Components/Accounting/ObligationsCard';
+import OnboardingCard, { type OnboardingStep } from '@/Components/OnboardingCard';
 import type { VatThreshold } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import Panel from '@/Components/Dashboard/Panel';
 import MonthlyBars, { BarLegend } from '@/Components/Dashboard/MonthlyBars';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatNumber, formatDate } from '@/lib/utils';
 import { ChevronRight, FileText, Receipt, Wallet } from 'lucide-react';
 import type { Invoice } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface MonthlyData {
     month: string;
@@ -80,7 +81,8 @@ export default function Dashboard({
     to,
     obligations = [],
     vatThreshold = null,
-}: DashboardProps) {
+    onboarding = null,
+}: DashboardProps & { onboarding?: OnboardingStep[] | null }) {
     const { t } = useTranslation();
     const [fromDate, setFromDate] = useState(from);
     const [toDate, setToDate] = useState(to);
@@ -120,13 +122,15 @@ export default function Dashboard({
                     <div className="flex flex-wrap items-center gap-2">
                         <div className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1">
                             <span className="text-xs text-gray-500">{t('dashboard.from')}</span>
-                            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
+                            <DateInput wrapperClassName="w-[140px]" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
                             <span className="text-xs text-gray-500">{t('dashboard.to')}</span>
-                            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
+                            <DateInput wrapperClassName="w-[140px]" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
                         </div>
                         <Button size="sm" className="h-9" onClick={applyFilter}>{t('dashboard.apply')}</Button>
                     </div>
                 </div>
+
+                {onboarding && onboarding.some((s) => !s.done) && <OnboardingCard steps={onboarding} />}
 
                 <ObligationsCard obligations={obligations} vatThreshold={vatThreshold} />
 

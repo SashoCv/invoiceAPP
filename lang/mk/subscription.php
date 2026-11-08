@@ -36,4 +36,5 @@ return [
     'contact_to_subscribe' => 'За претплата, контактирајте не:',
     'email_contact' => 'sasocvetanoski@nexsollabs.com',
     'phone_contact' => '+389 XX XXX XXX',
+    'trial_days_left' => 'Пробен период: уште :days дена',
 ];

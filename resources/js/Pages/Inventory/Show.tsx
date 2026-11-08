@@ -20,6 +20,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatNumber, formatDate } from '@/lib/utils';
 import { ArrowLeft, FileText, PackagePlus, Pencil, Trash2 } from 'lucide-react';
 import type { Article, StockMovement } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface CardRow {
     key: string;
@@ -328,14 +329,13 @@ export default function ShowInventoryItem({ item, movements, avgCost, card }: Sh
                             </div>
                             <div>
                                 <Label>{t('inventory.document_date')}</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     max={todayStr()}
                                     value={adjustForm.data.date}
                                     onChange={(e) => adjustForm.setData('date', e.target.value)}
                                     className="mt-1"
                                     error={adjustForm.errors.date}
-                                />
+                               />
                             </div>
                         </div>
                         {isInput && (

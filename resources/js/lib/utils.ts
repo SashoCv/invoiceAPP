@@ -46,3 +46,17 @@ export function sanitizeIntegerInput(value: string): string {
     const n = parseInt(value, 10);
     return Number.isNaN(n) ? '' : String(n);
 }
+
+/** Decimal quantity input (кг, л, м, час): accepts "1,5" or "1.5", keeps up to 3 decimals.
+ * Keeps '' while the field is empty and a trailing separator while typing ("1,"). */
+export function sanitizeDecimalInput(value: string, decimals: number = 3): string {
+    if (value === '') return '';
+    let v = value.replace(',', '.').replace(/[^0-9.]/g, '');
+    const firstDot = v.indexOf('.');
+    if (firstDot >= 0) {
+        v = v.slice(0, firstDot + 1) + v.slice(firstDot + 1).replace(/\./g, '');
+        const [whole, frac] = v.split('.');
+        v = `${whole}.${frac.slice(0, decimals)}`;
+    }
+    return v;
+}

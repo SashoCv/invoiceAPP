@@ -29,7 +29,7 @@ class PdfService
      */
     public function generateInvoicePdf(Invoice $invoice): string
     {
-        $invoice->load(['client', 'branch', 'items', 'user.agency', 'user.bankAccounts', 'related', 'advances.advanceInvoice']);
+        $invoice->load(['client', 'branch', 'items.article:id,unit', 'user.agency', 'user.bankAccounts', 'related', 'advances.advanceInvoice']);
 
         $template = $invoice->user->invoice_template ?? 'classic';
         $bankAccount = $this->getDefaultBankAccount($invoice->user, $invoice->currency);
@@ -64,7 +64,8 @@ class PdfService
             'type' => 'invoice',
             'template' => $template,
             'title' => doc_label($title) . ' ' . $invoice->invoice_number,
-            'docTitle' => doc_label($title),
+            // Нацрт: јасно означен, за да не се испрати како издадена фактура
+            'docTitle' => ($invoice->isDraft() ? doc_label('НАЦРТ') . ' — ' : '') . doc_label($title),
             'docNumber' => $invoice->invoice_number,
             'issueDate' => $invoice->issue_date?->format('d.m.Y'),
             'dueDate' => $invoice->due_date?->format('d.m.Y'),
@@ -87,6 +88,7 @@ class PdfService
                 $invoice->notes,
             ]))),
             'foreign' => $foreign,
+            'legal' => $this->legalBlock($invoice, $foreign),
             'client' => $invoice->client,
             'branch' => $invoice->branch,
             'agency' => $invoice->user->agency,
@@ -106,6 +108,57 @@ class PdfService
         } finally {
             \App\Support\DocumentLabels::use('mk');
         }
+    }
+
+    /**
+     * Задолжителни елементи по ЗДДВ чл. 53 ст. 10 што се печатат во секој шаблон:
+     * место на издавање, датум на промет, ДДВ број / ЕДБ и ЕМБС на издавачот, основица и ДДВ
+     * по стапка, денарска противвредност кај фактура во девизи и овластено лице.
+     */
+    private function legalBlock(Invoice $invoice, ?array $foreign): array
+    {
+        $agency = $invoice->user->agency;
+        $payer = \App\Services\Accounting\VatService::isPayerOn($agency, $invoice->issue_date);
+        $edb = $agency?->tax_number ? preg_replace('/^MK/i', '', $agency->tax_number) : null;
+
+        $byRate = [];
+        foreach ($invoice->items as $item) {
+            $net = (float) $item->quantity * (float) $item->unit_price
+                * (1 - (float) $item->discount / 100) * (1 - (float) ($item->additional_discount ?? 0) / 100);
+            $rate = (int) round((float) $item->tax_rate);
+            $byRate[$rate] ??= ['base' => 0.0, 'vat' => 0.0];
+            $byRate[$rate]['base'] += $net;
+            $byRate[$rate]['vat'] += $net * $rate / 100;
+        }
+        krsort($byRate);
+
+        // Домашна фактура во девизи: ДДВ се искажува и во денари (чл. 53 ст. 10 т. 8)
+        $counter = null;
+        if ($invoice->currency !== 'MKD' && !$foreign) {
+            $rate = (float) ((new \App\Services\CurrencyConverter())->getRate($invoice->currency, ($invoice->supply_date ?? $invoice->issue_date)->toDateString()) ?? 0);
+            if ($rate > 0) {
+                $counter = [
+                    'rate' => $rate,
+                    'date' => ($invoice->supply_date ?? $invoice->issue_date)->format('d.m.Y'),
+                    'base' => round((float) $invoice->subtotal * $rate, 2),
+                    'vat' => round((float) $invoice->tax_amount * $rate, 2),
+                    'total' => round((float) $invoice->total * $rate, 2),
+                ];
+            }
+        }
+
+        return [
+            'place' => $agency?->city,
+            'supplyDate' => ($invoice->supply_date ?? $invoice->issue_date)?->format('d.m.Y'),
+            'vatNumber' => $payer && $edb ? 'MK' . $edb : null,
+            'taxNumber' => $edb,
+            'registrationNumber' => $agency?->registration_number,
+            'authorizedPerson' => $agency?->authorized_person,
+            'byRate' => $byRate,
+            'counter' => $counter,
+            'payer' => $payer,
+            'draft' => $invoice->isDraft(),
+        ];
     }
 
     /** Странски купувач: купувач со ДДВ број и противвредност во денари по курсот на НБРМ (и SWIFT / IBAN) */

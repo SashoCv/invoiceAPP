@@ -16,6 +16,7 @@ class GoodsReceipt extends Model
         'type',
         'invoice_id',
         'supplier_id',
+        'supplier_document',
         'incoming_invoice_id',
         'date',
         'notes',

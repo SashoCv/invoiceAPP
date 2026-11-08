@@ -21,10 +21,25 @@ class StatementImporter
         return $t['external_id'] ?: md5(implode('|', [$account?->id, $t['date'], $t['type'], $t['amount'], $t['account'], $t['reference'], $t['purpose']]));
     }
 
-    public static function exists(User $user, ?BankAccount $account, string $externalId): bool
+    /**
+     * Дали ставката е веќе увезена. Стари увози (MT940 пред 11.2026) како ID го користеа делот по „//“,
+     * што не е уникатен (кај НЛБ може да е сопствената сметка) — затоа стар ID важи само со ист датум,
+     * насока и износ.
+     */
+    public static function exists(User $user, ?BankAccount $account, string $externalId, array $t = []): bool
     {
-        return BankTransaction::where('user_id', $user->id)->where('external_id', $externalId)
-            ->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->exists();
+        $legacy = array_values(array_filter($t['legacy_ids'] ?? []));
+
+        return BankTransaction::where('user_id', $user->id)
+            ->when($account, fn ($q) => $q->where('bank_account_id', $account->id))
+            ->where(function ($q) use ($externalId, $legacy, $t) {
+                $q->where('external_id', $externalId);
+                if ($legacy && isset($t['date'], $t['amount'], $t['type'])) {
+                    $q->orWhere(fn ($l) => $l->whereIn('external_id', $legacy)->whereDate('date', $t['date'])
+                        ->where('type', $t['type'])->whereBetween('amount', [(float) $t['amount'] - 0.005, (float) $t['amount'] + 0.005]));
+                }
+            })
+            ->exists();
     }
 
     /** @return array{statement: BankStatement, imported: int, duplicates: int, matched: int, suggested: int} */
@@ -56,7 +71,7 @@ class StatementImporter
             $counts = ['imported' => 0, 'duplicates' => 0, 'matched' => 0, 'suggested' => 0];
             foreach ($parsed['transactions'] as $t) {
                 $externalId = self::externalId($account, $t);
-                if (self::exists($user, $account, $externalId)) {
+                if (self::exists($user, $account, $externalId, $t)) {
                     $counts['duplicates']++;
                     continue;
                 }

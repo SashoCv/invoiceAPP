@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatNumber } from '@/lib/utils';
 import { ArrowLeft, FileDown } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Row { article_id: number; name: string; code: string | null; unit: string; book_qty: number; unit_cost: number; counted_qty: number | null }
 interface Props { year: number; date: string; rows: Row[]; count: { id: number; status: string; commission: string | null } | null }
@@ -31,7 +32,7 @@ export default function StockCount({ year, date, rows, count }: Props) {
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <h1 className="text-2xl font-bold text-gray-900">{t('yearend.stock_count')}</h1>
                 <div className="flex flex-wrap items-end gap-2">
-                    <div><Label className="text-xs">{t('yearend.count_date')}</Label><Input type="date" className="h-9 w-40" defaultValue={date} onChange={(e) => e.target.value && router.get('/accounting/year-end/stock-count', { year, date: e.target.value })} /></div>
+                    <div><Label className="text-xs">{t('yearend.count_date')}</Label><DateInput className="h-9 w-40" defaultValue={date} onChange={(e) => e.target.value && router.get('/accounting/year-end/stock-count', { year, date: e.target.value })} /></div>
                     <div><Label className="text-xs">{t('yearend.commission')}</Label><Input className="h-9 w-64" value={commission} disabled={posted} onChange={(e) => setCommission(e.target.value)} /></div>
                     <Button variant="outline" asChild><a href={`/accounting/year-end/stock-count/pdf?date=${date}`} target="_blank" rel="noreferrer"><FileDown className="mr-2 h-4 w-4" />{t('yearend.count_pdf')}</a></Button>
                 </div>
@@ -58,7 +59,7 @@ export default function StockCount({ year, date, rows, count }: Props) {
                                         <TableCell>{r.name}<span className="ml-2 text-xs text-gray-400">{r.code}</span></TableCell>
                                         <TableCell className="text-right">{formatNumber(r.book_qty, 0)} {r.unit}</TableCell>
                                         <TableCell className="text-right">
-                                            <Input type="number" min="0" step="1" className="ml-auto h-8 w-24 text-right" disabled={posted} value={c} onChange={(e) => setCounted({ ...counted, [r.article_id]: e.target.value })} />
+                                            <Input type="number" min="0" step="0.001" inputMode="decimal" className="ml-auto h-8 w-24 text-right" disabled={posted} value={c} onChange={(e) => setCounted({ ...counted, [r.article_id]: e.target.value })} />
                                         </TableCell>
                                         <TableCell className={cn('text-right font-medium', diff !== null && diff > 0 && 'text-green-700', diff !== null && diff < 0 && 'text-red-600')}>{diff === null ? '' : formatNumber(diff, 0)}</TableCell>
                                         <TableCell className="text-right text-gray-500">{formatNumber(r.unit_cost, 2)}</TableCell>

@@ -11,6 +11,9 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
+    /** Должина на бесплатниот пробен период при регистрација. */
+    public const TRIAL_DAYS = 14;
+
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable;
 

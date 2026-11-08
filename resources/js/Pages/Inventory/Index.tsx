@@ -27,6 +27,7 @@ import {
     ArrowUpDown, Package, Layers, Download, CalendarClock, CalendarDays, Search, X
 } from 'lucide-react';
 import type { Article, Bundle, StockMovement, PaginatedData } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface InventoryIndexProps {
     items: PaginatedData<Article>;
@@ -210,7 +211,7 @@ export default function InventoryIndex({ items, untrackedArticles, bundles, move
                                 <label className="flex w-full items-center gap-1.5 rounded-md border border-input bg-white px-2 text-xs text-gray-500 sm:w-auto sm:shrink-0" title={t('inventory.as_of_date')}>
                                     <CalendarClock className="h-4 w-4 shrink-0 text-gray-400" />
                                     <span className="whitespace-nowrap">{t('inventory.stock_as_of')}</span>
-                                    <input type="date" value={filters.as_of_date || ''} max={new Date().toISOString().slice(0, 10)} onChange={(e) => apply({ as_of_date: e.target.value || undefined })} className={dateInput} />
+                                    <DateInput wrapperClassName="w-40"  value={filters.as_of_date || ''} max={new Date().toISOString().slice(0, 10)} onChange={(e) => apply({ as_of_date: e.target.value || undefined })} className={dateInput} />
                                 </label>
                                 {hasItemFilters && (
                                     <Button type="button" variant="ghost" size="sm" className="h-9 text-gray-500" onClick={() => { setSearch(''); apply({ search: undefined, stock_status: undefined, as_of_date: undefined }); }}>
@@ -351,9 +352,9 @@ export default function InventoryIndex({ items, untrackedArticles, bundles, move
                                 </div>
                                 <div className="flex w-full items-center gap-1.5 rounded-md border border-input bg-white px-2 sm:w-auto sm:shrink-0">
                                     <CalendarDays className="h-4 w-4 shrink-0 text-gray-400" />
-                                    <input type="date" value={filters.movement_from || ''} onChange={(e) => apply({ tab: 'movements', movement_from: e.target.value || undefined })} aria-label={t('inventory.movement_from')} className={dateInput} />
+                                    <DateInput wrapperClassName="w-40"  value={filters.movement_from || ''} onChange={(e) => apply({ tab: 'movements', movement_from: e.target.value || undefined })} aria-label={t('inventory.movement_from')} className={dateInput} />
                                     <span className="text-gray-300">–</span>
-                                    <input type="date" value={filters.movement_to || ''} onChange={(e) => apply({ tab: 'movements', movement_to: e.target.value || undefined })} aria-label={t('inventory.movement_to')} className={dateInput} />
+                                    <DateInput wrapperClassName="w-40"  value={filters.movement_to || ''} onChange={(e) => apply({ tab: 'movements', movement_to: e.target.value || undefined })} aria-label={t('inventory.movement_to')} className={dateInput} />
                                 </div>
                                 {hasMovementFilters && (
                                     <Button type="button" variant="ghost" size="sm" className="h-9 text-gray-500" onClick={() => apply({ tab: 'movements', movement_type: undefined, movement_from: undefined, movement_to: undefined })}>
@@ -457,14 +458,13 @@ export default function InventoryIndex({ items, untrackedArticles, bundles, move
                                 </div>
                                 <div>
                                     <Label>{t('inventory.document_date')}</Label>
-                                    <Input
-                                        type="date"
+                                    <DateInput
                                         max={new Date().toISOString().slice(0, 10)}
                                         value={addForm.data.date}
                                         onChange={(e) => addForm.setData('date', e.target.value)}
                                         className="mt-1"
                                         error={addForm.errors.date}
-                                    />
+                                   />
                                 </div>
                                 <p className="col-span-2 -mt-1 text-xs text-gray-500">{t('inventory.initial_stock_price_hint')}</p>
                             </div>

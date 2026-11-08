@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Card, CardContent } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { FileText, Landmark } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Item {
     id: number; type: string; number: string; date: string; due_date: string | null; total: number; paid: number; open: number;
@@ -65,7 +65,7 @@ export default function PaymentsIndex({ tab, asOf, partnerId, items, byPartner, 
                     <div className="flex items-end gap-2 pb-2">
                         <div>
                             <Label className="text-xs">{t('payments.as_of')}</Label>
-                            <Input type="date" className="h-8 w-40" value={date} onChange={(e) => setDate(e.target.value)} />
+                            <DateInput className="h-8 w-40" value={date} onChange={(e) => setDate(e.target.value)} />
                         </div>
                         <Button size="sm" onClick={() => go({ as_of: date })}>{t('payments.filter')}</Button>
                     </div>

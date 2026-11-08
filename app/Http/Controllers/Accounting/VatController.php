@@ -32,10 +32,15 @@ class VatController extends Controller
         $year = (int) $request->get('year', now()->year);
         $periods = $this->vat->periods($user, $year);
 
-        // Default: the last period that is already over (the one being filed now)
-        $selected = $request->get('from')
-            ?? collect($periods)->filter(fn ($p) => $p['to'] < now()->toDateString())->last()['from']
-            ?? $periods[0]['from'];
+        // Стандардно: најстариот завршен период што уште не е поднесен (тој што се должи),
+        // а ако сите завршени се поднесени — тековниот период.
+        $today = now()->toDateString();
+        $submitted = VatReturn::where('user_id', $user->id)->where('status', 'submitted')->pluck('period_from')
+            ->map(fn ($d) => \Carbon\Carbon::parse($d)->toDateString())->flip();
+        $registeredFrom = $user->agency?->vat_registered_from?->toDateString();
+        $pending = collect($periods)->first(fn ($p) => $p['to'] < $today && !$submitted->has($p['from']) && (!$registeredFrom || $p['to'] >= $registeredFrom));
+        $current = collect($periods)->first(fn ($p) => $p['from'] <= $today && $p['to'] >= $today);
+        $selected = $request->get('from') ?? $pending['from'] ?? $current['from'] ?? $periods[0]['from'];
         $period = collect($periods)->firstWhere('from', $selected) ?? $periods[0];
         $saved = VatReturn::where('user_id', $user->id)->where('period_from', $period['from'])->first();
 

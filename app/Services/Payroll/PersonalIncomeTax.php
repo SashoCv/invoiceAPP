@@ -29,6 +29,30 @@ class PersonalIncomeTax
             $net = $gross - $tax;
         }
 
+        return self::result($gross, $normalized, $tax, $net);
+    }
+
+    /**
+     * Од она што е платено по е-ПДД (нето до лицето + данок до Трезор): бруто = нето + данок,
+     * основа = данок / стапка, нормирани трошоци = остатокот. Банката е вистината — така договорот
+     * е точно како поднесената е-ПДД, и кога видот приход има нормирани трошоци (10/15/25/50%…).
+     */
+    public static function fromPaid(IncomeType $type, float $net, float $tax): array
+    {
+        // Видот веќе одговара на платеното (до 1 ден. заокружување) → вообичаената пресметка
+        $standard = self::calculate($type, $net, 'net');
+        if (abs($standard['tax'] - $tax) <= 1) {
+            return $standard;
+        }
+        $rate = $type->tax_rate / 100;
+        $gross = round($net + $tax);
+        $base = $rate > 0 ? min($gross, round($tax / $rate)) : $gross;
+
+        return self::result($gross, $gross - $base, round($tax), round($net));
+    }
+
+    private static function result(float $gross, float $normalized, float $tax, float $net): array
+    {
         return [
             'gross' => (float) $gross,
             'normalized_costs' => (float) $normalized,

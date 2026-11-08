@@ -28,6 +28,11 @@ class DocumentLabels
         'е-Фактура (УЈП)' => 'e-Invoice (UJP)', 'Примена:' => 'Received:', 'АВАНСНА ФАКТУРА' => 'ADVANCE INVOICE', 'КНИЖНО ОДОБРЕНИЕ' => 'CREDIT NOTE',
         'КНИЖНО ЗАДОЛЖЕНИЕ' => 'DEBIT NOTE', 'СТОРНО ФАКТУРА' => 'STORNO INVOICE', 'Повикување на број:' => 'Payment reference:', 'Противвредност во денари' => 'Equivalent in MKD',
         'по курс на НБРМ' => 'at NBRM rate', 'Одбиен аванс' => 'Advance deducted', 'За плаќање' => 'Amount due', 'Кон фактура' => 'For invoice', 'Држава:' => 'Country:', 'Вкупно за наплата:' => 'Total due:', 'Валута (рок):' => 'Due date:', 'Купувач:' => 'Buyer:', 'ДДВ број:' => 'VAT ID:',
+        // Законски блок (ЗДДВ чл. 53)
+        'Место на издавање:' => 'Place of issue:', 'Датум на промет:' => 'Date of supply:', 'ДДВ број на издавачот:' => 'Supplier VAT ID:',
+        'ЕДБ на издавачот:' => 'Supplier tax ID:', 'ЕМБС:' => 'Company reg. no.:', 'Стапка' => 'Rate', 'Основица' => 'Tax base', 'основица' => 'base',
+        'вкупно' => 'total', 'Осн.' => 'Base', 'НАЦРТ' => 'DRAFT',
+        'НАЦРТ — не е издадена фактура и нема важност на сметководствена исправа' => 'DRAFT — not an issued invoice, not valid as an accounting document',
     ];
 
     public static function use(?string $lang): void

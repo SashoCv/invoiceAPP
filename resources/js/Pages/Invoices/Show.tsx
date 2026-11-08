@@ -28,9 +28,10 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import EFakturaCard, { type EFakturaInvoice } from '@/Components/EFakturaCard';
 import { formatDate, formatNumber } from '@/lib/utils';
-import { ArrowLeft, Pencil, Copy, FileText, Printer, Eye, Download, Send, Calculator, Undo2, FileMinus, FilePlus, Lock } from 'lucide-react';
-import InvoicePreview from '@/Components/InvoicePreview';
+import { ArrowLeft, Pencil, Copy, FileText, Printer, Eye, Download, Send, Calculator, Undo2, FileMinus, FilePlus, Lock, CheckCircle2, Wallet, MoreHorizontal, RotateCcw } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/Components/ui/dropdown-menu';
 import type { Invoice, Agency, BankAccount } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface DocRef { id: number; invoice_number: string; document_type: string; issue_date: string; total?: number; currency?: string }
 interface ShowInvoiceProps {
@@ -52,25 +53,52 @@ interface ShowInvoiceProps {
     };
     locked: boolean;
     payable: number;
+    openAmount: number;
+    revertBlocker: string | null;
     stornoReasons: { code: string; label: string }[];
 }
 
 const statusVariants: Record<string, 'success' | 'info' | 'gray' | 'destructive' | 'warning'> = {
     draft: 'gray',
     sent: 'info',
-    unpaid: 'warning',
     paid: 'success',
     overdue: 'warning',
     cancelled: 'destructive',
 };
 
-export default function ShowInvoice({ invoice, locked, payable, stornoReasons }: ShowInvoiceProps) {
+/** Денешен датум по локално (македонско) време, не UTC */
+const localToday = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export default function ShowInvoice({ invoice, locked, payable, openAmount = 0, revertBlocker = null, stornoReasons }: ShowInvoiceProps) {
     const { isActive } = useSubscription();
     const { t } = useTranslation();
     const [previewOpen, setPreviewOpen] = useState(false);
     const [stornoOpen, setStornoOpen] = useState(false);
-    const [storno, setStorno] = useState({ date: new Date().toISOString().slice(0, 10), reason_code: 'S-1', reason: '' });
+    const [storno, setStorno] = useState({ date: localToday(), reason_code: 'S-1', reason: '' });
     const docType = invoice.document_type ?? 'invoice';
+    const isDraft = invoice.status === 'draft';
+    const canPay = !isDraft && invoice.status !== 'cancelled' && openAmount > 0.009;
+    const [issueOpen, setIssueOpen] = useState(false);
+    const [revertOpen, setRevertOpen] = useState(false);
+    const [paymentOpen, setPaymentOpen] = useState(false);
+    const [payment, setPayment] = useState({ amount: String(openAmount > 0 ? openAmount : ''), date: localToday(), note: '' });
+    const [payErrors, setPayErrors] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState(false);
+    const post = (url: string, body: Record<string, unknown>, done: () => void) => {
+        setBusy(true);
+        router.post(url, body as never, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setPayErrors({});
+                done();
+            },
+            onError: (e) => setPayErrors(e),
+            onFinish: () => setBusy(false),
+        });
+    };
     const isInvoice = docType === 'invoice';
     const stornoed = (invoice.related_documents ?? []).some((d) => d.document_type === 'storno');
     const canStorno = docType !== 'storno' && !stornoed && invoice.status !== 'cancelled';
@@ -111,14 +139,6 @@ export default function ShowInvoice({ invoice, locked, payable, stornoReasons }:
         });
     };
 
-    const agency = invoice.user?.agency;
-    const bankAccount = invoice.user?.bank_accounts?.find(
-        (acc) => acc.currency === invoice.currency && acc.is_default
-    ) || invoice.user?.bank_accounts?.find(
-        (acc) => acc.currency === invoice.currency
-    ) || invoice.user?.bank_accounts?.find(
-        (acc) => acc.is_default
-    );
 
     return (
         <AppLayout>
@@ -162,94 +182,185 @@ export default function ShowInvoice({ invoice, locked, payable, stornoReasons }:
                     </div>
                 </div>
 
-                {/* Actions */}
-                <div className="flex flex-wrap items-center gap-2 mb-6">
-                    {isInvoice && !locked && <Button variant="outline" asChild={isActive} disabled={!isActive}>
-                        {isActive ? (
-                            <Link href={`/invoices/${invoice.id}/edit`} className="flex items-center gap-2">
-                                <Pencil className="w-4 h-4" />
-                                {t('invoices.edit_invoice')}
-                            </Link>
-                        ) : (
-                            <span className="flex items-center gap-2">
-                                <Pencil className="w-4 h-4" />
-                                {t('invoices.edit_invoice')}
-                            </span>
-                        )}
-                    </Button>}
-                    {isInvoice && <Button variant="outline" asChild={isActive} disabled={!isActive}>
-                        {isActive ? (
-                            <Link href={`/invoices/${invoice.id}/duplicate`} className="flex items-center gap-2">
-                                <Copy className="w-4 h-4" />
-                                {t('invoices.duplicate')}
-                            </Link>
-                        ) : (
-                            <span className="flex items-center gap-2">
-                                <Copy className="w-4 h-4" />
-                                {t('invoices.duplicate')}
-                            </span>
-                        )}
-                    </Button>}
+                {/* Акции: нацрт → „Издади“; издадена → „Евидентирај плаќање“; останатото во „Повеќе“ */}
+                {isDraft && (
+                    <div className="mb-4 flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
+                        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-gray-500" />
+                        <span>{t('invoices.draft_banner')}</span>
+                    </div>
+                )}
+                <div className="mb-6 flex flex-wrap items-center gap-2">
+                    {isDraft && isInvoice && (
+                        <>
+                            <Button onClick={() => setIssueOpen(true)} disabled={!isActive} className="flex items-center gap-2">
+                                <CheckCircle2 className="h-4 w-4" />
+                                {t('invoices.issue')}
+                            </Button>
+                            <Button variant="outline" asChild={isActive} disabled={!isActive}>
+                                {isActive ? (
+                                    <Link href={`/invoices/${invoice.id}/edit`} className="flex items-center gap-2">
+                                        <Pencil className="h-4 w-4" />
+                                        {t('invoices.edit_invoice')}
+                                    </Link>
+                                ) : (
+                                    <span className="flex items-center gap-2"><Pencil className="h-4 w-4" />{t('invoices.edit_invoice')}</span>
+                                )}
+                            </Button>
+                        </>
+                    )}
+                    {canPay && (
+                        <Button onClick={() => setPaymentOpen(true)} disabled={!isActive} className="flex items-center gap-2">
+                            <Wallet className="h-4 w-4" />
+                            {t('invoices.record_payment')}
+                        </Button>
+                    )}
                     <Button variant="outline" onClick={() => setPreviewOpen(true)} className="flex items-center gap-2">
-                        <Eye className="w-4 h-4" />
+                        <Eye className="h-4 w-4" />
                         {t('invoices.preview')}
                     </Button>
                     <Button variant="outline" asChild>
                         <a href={`/invoices/${invoice.id}/pdf`} className="flex items-center gap-2">
-                            <Download className="w-4 h-4" />
+                            <Download className="h-4 w-4" />
                             {t('invoices.download_pdf')}
                         </a>
                     </Button>
                     <Button variant="outline" asChild>
-                        <a href={`/invoices/${invoice.id}/pdf/preview`} target="_blank" className="flex items-center gap-2">
-                            <Printer className="w-4 h-4" />
+                        <a href={`/invoices/${invoice.id}/pdf/preview`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
+                            <Printer className="h-4 w-4" />
                             {t('invoices.print_pdf')}
                         </a>
                     </Button>
-                    <Button variant="outline" asChild>
-                        <a href={`/invoices/${invoice.id}/output-calculation/preview`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
-                            <Calculator className="w-4 h-4" />
-                            {t('invoices.output_calculation')}
-                        </a>
-                    </Button>
-                    {canStorno && isActive && (
-                        <Button variant="outline" onClick={() => setStornoOpen(true)} className="flex items-center gap-2 text-red-700">
-                            <Undo2 className="w-4 h-4" />
-                            {t('documents.storno')}
-                        </Button>
-                    )}
-                    {(isInvoice || docType === 'debit_note') && !stornoed && isActive && (
-                        <>
-                            <Button variant="outline" asChild>
-                                <Link href={`/invoice-notes/create?type=credit_note&invoice=${invoice.id}`} className="flex items-center gap-2"><FileMinus className="w-4 h-4" />{t('documents.type_credit_note')}</Link>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline" className="flex items-center gap-2">
+                                <MoreHorizontal className="h-4 w-4" />
+                                {t('invoices.more_actions')}
                             </Button>
-                            <Button variant="outline" asChild>
-                                <Link href={`/invoice-notes/create?type=debit_note&invoice=${invoice.id}`} className="flex items-center gap-2"><FilePlus className="w-4 h-4" />{t('documents.type_debit_note')}</Link>
-                            </Button>
-                        </>
-                    )}
-                    {/* TODO: Enable when email sending is implemented
-                    <Button onClick={openSendDialog} disabled={!isActive} className="flex items-center gap-2">
-                        <Send className="w-4 h-4" />
-                        {t('invoices.send_invoice')}
-                    </Button>
-                    */}
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-60">
+                            {isInvoice && (
+                                <DropdownMenuItem disabled={!isActive} onSelect={() => router.visit(`/invoices/${invoice.id}/duplicate`)}>
+                                    <Copy className="mr-2 h-4 w-4" />
+                                    {t('invoices.duplicate')}
+                                </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onSelect={() => window.open(`/invoices/${invoice.id}/output-calculation/preview`, '_blank', 'noopener')}>
+                                <Calculator className="mr-2 h-4 w-4" />
+                                {t('invoices.output_calculation')}
+                            </DropdownMenuItem>
+                            {!isDraft && (isInvoice || docType === 'debit_note') && !stornoed && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem disabled={!isActive} onSelect={() => router.visit(`/invoice-notes/create?type=credit_note&invoice=${invoice.id}`)}>
+                                        <FileMinus className="mr-2 h-4 w-4" />
+                                        {t('documents.type_credit_note')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem disabled={!isActive} onSelect={() => router.visit(`/invoice-notes/create?type=debit_note&invoice=${invoice.id}`)}>
+                                        <FilePlus className="mr-2 h-4 w-4" />
+                                        {t('documents.type_debit_note')}
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                            {!isDraft && canStorno && (
+                                <DropdownMenuItem disabled={!isActive} onSelect={() => setStornoOpen(true)} className="text-red-700 focus:text-red-700">
+                                    <Undo2 className="mr-2 h-4 w-4" />
+                                    {t('documents.storno')}
+                                </DropdownMenuItem>
+                            )}
+                            {!isDraft && isInvoice && !revertBlocker && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem disabled={!isActive} onSelect={() => setRevertOpen(true)}>
+                                        <RotateCcw className="mr-2 h-4 w-4" />
+                                        {t('invoices.revert_to_draft')}
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
 
-                {/* Preview Dialog */}
-                <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-                    <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto p-0">
-                        <InvoicePreview
-                            document={invoice}
-                            type="invoice"
-                            agency={agency}
-                            bankAccount={bankAccount}
-                            template={invoice.user?.invoice_template || 'classic'}
-                        />
+                {/* Потврда: издавање */}
+                <Dialog open={issueOpen} onOpenChange={setIssueOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>{t('invoices.issue_confirm_title')}</DialogTitle>
+                            <DialogDescription>{t('invoices.issue_confirm_desc')}</DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setIssueOpen(false)}>{t('general.cancel')}</Button>
+                            <Button loading={busy} onClick={() => post(`/invoices/${invoice.id}/issue`, {}, () => setIssueOpen(false))}>{t('invoices.issue')}</Button>
+                        </DialogFooter>
                     </DialogContent>
                 </Dialog>
 
-                <EFakturaCard invoice={invoice as unknown as EFakturaInvoice} />
+                {/* Потврда: враќање во нацрт */}
+                <Dialog open={revertOpen} onOpenChange={setRevertOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>{t('invoices.revert_confirm_title')}</DialogTitle>
+                            <DialogDescription>{t('invoices.revert_confirm_desc')}</DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setRevertOpen(false)}>{t('general.cancel')}</Button>
+                            <Button loading={busy} onClick={() => post(`/invoices/${invoice.id}/revert-to-draft`, {}, () => setRevertOpen(false))}>{t('invoices.revert_to_draft')}</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                {/* Евидентирај плаќање */}
+                <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>{t('invoices.payment_title')}</DialogTitle>
+                            <DialogDescription>{t('invoices.payment_desc')}</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                            <p className="text-sm text-gray-600">
+                                {t('invoices.payment_open')}: <span className="font-semibold tabular-nums text-gray-900">{formatNumber(openAmount, 2)} {invoice.currency}</span>
+                            </p>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <Label htmlFor="pay-amount">{t('invoices.payment_amount')} *</Label>
+                                    <Input id="pay-amount" type="text" inputMode="decimal" className="mt-1 text-right tabular-nums" value={payment.amount}
+                                        onChange={(e) => setPayment({ ...payment, amount: e.target.value.replace(/[^0-9.,]/g, '') })} error={payErrors.amount} />
+                                </div>
+                                <div>
+                                    <Label htmlFor="pay-date">{t('invoices.payment_date')} *</Label>
+                                    <DateInput id="pay-date" className="mt-1" value={payment.date} onChange={(e) => setPayment({ ...payment, date: e.target.value })} error={payErrors.date} />
+                                </div>
+                            </div>
+                            <div>
+                                <Label htmlFor="pay-note">{t('invoices.payment_note')}</Label>
+                                <Input id="pay-note" className="mt-1" value={payment.note} onChange={(e) => setPayment({ ...payment, note: e.target.value })} error={payErrors.note} />
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setPaymentOpen(false)}>{t('general.cancel')}</Button>
+                            <Button
+                                loading={busy}
+                                onClick={() =>
+                                    post(`/invoices/${invoice.id}/payments`, { ...payment, amount: parseFloat(payment.amount.replace(',', '.')) || 0 }, () => setPaymentOpen(false))
+                                }
+                            >
+                                {t('invoices.record_payment')}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                {/* Преглед: вистинскиот PDF (истиот документ што се печати и праќа), не посебна копија */}
+                <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+                    <DialogContent className="h-[90vh] max-w-5xl p-0">
+                        <DialogTitle className="sr-only">{t('invoices.preview')}</DialogTitle>
+                        {previewOpen && (
+                            <iframe src={`/invoices/${invoice.id}/pdf/preview`} title={`${t('invoices.invoice')} ${invoice.invoice_number}`} className="h-full w-full rounded-lg" />
+                        )}
+                    </DialogContent>
+                </Dialog>
+
+                {/* е-Фактура само за издадена фактура */}
+                {!isDraft && invoice.status !== 'cancelled' && <EFakturaCard invoice={invoice as unknown as EFakturaInvoice} />}
 
                 {locked && (
                     <div className="mb-6 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -298,10 +409,24 @@ export default function ShowInvoice({ invoice, locked, payable, stornoReasons }:
                                 <span className="text-gray-500">{t('invoices.issue_date')}:</span>
                                 <span className="font-medium">{formatDate(invoice.issue_date)}</span>
                             </div>
+                            {(invoice as { supply_date?: string | null }).supply_date && (invoice as { supply_date?: string }).supply_date!.slice(0, 10) !== String(invoice.issue_date).slice(0, 10) && (
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-gray-500">{t('invoices.supply_date')}:</span>
+                                    <span className="font-medium">{formatDate((invoice as { supply_date?: string }).supply_date!)}</span>
+                                </div>
+                            )}
                             <div className="flex justify-between text-sm">
                                 <span className="text-gray-500">{t('invoices.due_date')}:</span>
                                 <span className="font-medium">{formatDate(invoice.due_date)}</span>
                             </div>
+                            {!isDraft && invoice.status !== 'cancelled' && (
+                                <div className="flex justify-between border-t pt-3 text-sm">
+                                    <span className="text-gray-500">{t('invoices.open_amount')}:</span>
+                                    <span className={openAmount > 0.009 ? 'font-semibold text-gray-900' : 'font-medium text-emerald-700'}>
+                                        {formatNumber(openAmount, 2)} {invoice.currency}
+                                    </span>
+                                </div>
+                            )}
                             <div className="flex justify-between text-sm">
                                 <span className="text-gray-500">{t('invoices.currency')}:</span>
                                 <span className="font-medium">{invoice.currency}</span>
@@ -440,7 +565,7 @@ export default function ShowInvoice({ invoice, locked, payable, stornoReasons }:
                     <div className="space-y-3">
                         <div>
                             <Label>{t('invoices.issue_date')}</Label>
-                            <Input type="date" className="mt-1" value={storno.date} onChange={(e) => setStorno({ ...storno, date: e.target.value })} />
+                            <DateInput className="mt-1" value={storno.date} onChange={(e) => setStorno({ ...storno, date: e.target.value })} />
                         </div>
                         <div>
                             <Label>{t('documents.reason')}</Label>

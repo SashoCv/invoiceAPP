@@ -3,6 +3,7 @@ import { CalendarDays, Search, X } from 'lucide-react';
 import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
 import { useTranslation } from '@/hooks/use-translation';
+import { DateInput } from '@/Components/ui/date-input';
 
 /** Grey strip under the tabs holding the search and filters */
 export function ListToolbar({ children }: { children: React.ReactNode }) {
@@ -34,9 +35,9 @@ export function DateRange({ from, to, onChange }: { from?: string; to?: string; 
     return (
         <div className="flex w-full items-center gap-1.5 rounded-md border border-input bg-white px-2 sm:w-auto sm:shrink-0">
             <CalendarDays className="h-4 w-4 shrink-0 text-gray-400" />
-            <input type="date" value={from || ''} max={to || undefined} onChange={(e) => onChange(e.target.value || undefined, to)} aria-label={t('general.date_from')} className={dateInput} />
+            <DateInput wrapperClassName="w-40"  value={from || ''} max={to || undefined} onChange={(e) => onChange(e.target.value || undefined, to)} aria-label={t('general.date_from')} className={dateInput} />
             <span className="text-gray-300">–</span>
-            <input type="date" value={to || ''} min={from || undefined} onChange={(e) => onChange(from, e.target.value || undefined)} aria-label={t('general.date_to')} className={dateInput} />
+            <DateInput wrapperClassName="w-40"  value={to || ''} min={from || undefined} onChange={(e) => onChange(from, e.target.value || undefined)} aria-label={t('general.date_to')} className={dateInput} />
         </div>
     );
 }

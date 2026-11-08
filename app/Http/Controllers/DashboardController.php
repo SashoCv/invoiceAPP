@@ -159,9 +159,27 @@ class DashboardController extends Controller
             'from' => $fromDate->format('Y-m-d'),
             'to' => $toDate->format('Y-m-d'),
             'obligations' => app(\App\Services\Accounting\ObligationsService::class)->for($user),
+            // Прв чекор: фирма → банкарска сметка → купувач → артикл → прва издадена фактура
+            'onboarding' => $this->onboarding($user),
             'vatThreshold' => $user->agency?->vat_status === 'non_payer'
                 ? app(\App\Services\Accounting\VatService::class)->threshold($user)
                 : null,
         ]);
     }
+
+    /** Чек-листа за нов корисник; null кога сè е завршено (картичката не се прикажува). */
+    private function onboarding($user): ?array
+    {
+        $agency = $user->agency;
+        $steps = [
+            ['key' => 'company', 'done' => (bool) ($agency?->name && $agency?->tax_number && $agency?->address), 'href' => '/settings/agency'],
+            ['key' => 'bank', 'done' => $user->bankAccounts()->exists(), 'href' => '/settings/bank-accounts'],
+            ['key' => 'client', 'done' => $user->clients()->exists(), 'href' => '/clients/create'],
+            ['key' => 'article', 'done' => $user->articles()->exists(), 'href' => '/articles/create'],
+            ['key' => 'invoice', 'done' => $user->invoices()->where('status', '!=', 'draft')->exists(), 'href' => '/invoices/create'],
+        ];
+
+        return collect($steps)->every('done') ? null : $steps;
+    }
 }
+

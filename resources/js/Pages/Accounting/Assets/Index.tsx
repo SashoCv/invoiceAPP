@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Asset {
     id: number; name: string; inventory_number: string | null; group_code: string; group_name: string; rate: number; acquired_at: string; cost: number;
@@ -66,7 +67,7 @@ export default function AssetsIndex({ assets, groups, at, totals, invoices, cost
                 <div className="flex items-end gap-2">
                     <div>
                         <Label className="text-xs">{t('assets.at')}</Label>
-                        <Input type="date" className="h-9 w-40" defaultValue={at} onChange={(e) => e.target.value && router.get('/accounting/assets', { at: e.target.value }, { preserveState: true })} />
+                        <DateInput className="h-9 w-40" defaultValue={at} onChange={(e) => e.target.value && router.get('/accounting/assets', { at: e.target.value }, { preserveState: true })} />
                     </div>
                     <Button onClick={() => openForm()}><Plus className="mr-2 h-4 w-4" />{t('assets.new')}</Button>
                 </div>

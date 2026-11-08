@@ -17,7 +17,7 @@ interface ContractRow {
 interface Calc {
     id: number; number: string; payment_date: string; gross: number; tax: number; net: number; status: string;
     ujp_number: string | null; ujp_date: string | null; ujp_status: string | null; folio_number: string | null;
-    ujp_gross: number | null; ujp_tax: number | null; ujp_net: number | null; recap_path: string | null; paid_at: string | null;
+    ujp_gross: number | null; ujp_tax: number | null; ujp_net: number | null; recap_path: string | null; paid_at: string | null; notes?: string | null;
     bank_transaction_id: number | null; contracts: ContractRow[];
 }
 
@@ -139,8 +139,9 @@ export default function Calculation({ calculation: c, mismatch, incomeTypes }: P
                                     <dt className="text-gray-500">{t('payroll.net')}</dt><dd>{compare(c.net, c.ujp_net)}</dd>
                                 </dl>
                             ) : null}
+                            {c.notes && <p className="text-xs text-gray-500">{c.notes}</p>}
                             {mismatch && (
-                                <div className="flex gap-2 rounded-md bg-red-50 p-2 text-red-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{t('payroll.recap_mismatch')}</div>
+                                <div className="flex gap-2 rounded-md bg-red-50 p-2 text-red-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>{c.recap_path ? t('payroll.recap_mismatch') : t('payroll.statement_mismatch', { paid: formatNumber(c.ujp_gross ?? 0, 0), calc: formatNumber(c.gross, 0), tax_paid: formatNumber(c.ujp_tax ?? 0, 0), tax_calc: formatNumber(c.tax, 0) })}</span></div>
                             )}
                             <input ref={fileRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
                             <div className="flex flex-wrap gap-2">

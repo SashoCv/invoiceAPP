@@ -25,7 +25,7 @@ export default function Annual({ year, balanceSheet: bs, incomeStatement: is, pr
         <tr className="bg-gray-50 font-semibold"><td className="px-4 py-1.5">{label}</td><td className="px-4 text-right">{n(a)}</td><td className="px-4 text-right text-gray-500">{n(b)}</td></tr>
     );
     const header = <thead><tr className="border-b text-xs text-gray-500"><th className="px-4 py-2 text-left" /><th className="px-4 text-right">{year}</th><th className="px-4 text-right">{year - 1}</th></tr></thead>;
-    const finalTax = tax.regime === 'db_vp' ? tax.db_vp.tax : tax.tax;
+    const finalTax = (tax as { effective_tax?: number }).effective_tax ?? (tax.regime === 'db_vp' ? tax.db_vp.tax : tax.tax);
 
     return (
         <AppLayout>

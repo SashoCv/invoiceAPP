@@ -5,10 +5,8 @@
 
     // Calculate per-item breakdown
     $itemsData = [];
-    $tax5Base = 0;
-    $tax18Base = 0;
-    $tax5Amount = 0;
-    $tax18Amount = 0;
+    // Основица и ДДВ по вистинската стапка (18 / 10 / 5 / 0) — не само 5 и 18
+    $byRate = [];
     $totalBase = 0;
     $totalWithVat = 0;
     $showAdditionalDiscount = $hasItems ? collect($items)->contains(fn($i) => ($i->additional_discount ?? 0) > 0) : false;
@@ -25,18 +23,16 @@
             $totalBase += $lineBase;
             $totalWithVat += $lineTotal;
 
-            if ($item->tax_rate == 5) {
-                $tax5Base += $lineBase;
-                $tax5Amount += $lineTax;
-            } else {
-                $tax18Base += $lineBase;
-                $tax18Amount += $lineTax;
-            }
+            $r = (int) round((float) $item->tax_rate);
+            $byRate[$r] ??= ['base' => 0, 'tax' => 0];
+            $byRate[$r]['base'] += $lineBase;
+            $byRate[$r]['tax'] += $lineTax;
 
             $itemsData[] = [
                 'description' => $item->description,
                 'code' => $item->code,
                 'quantity' => $item->quantity,
+                'qty_text' => doc_qty($item),
                 'unit_price' => $item->unit_price,
                 'discount' => $item->discount ?? 0,
                 'additional_discount' => $item->additional_discount ?? 0,
@@ -49,7 +45,8 @@
         }
     }
 
-    $totalTax = $tax5Amount + $tax18Amount;
+    krsort($byRate);
+    $totalTax = array_sum(array_column($byRate, 'tax'));
 
 @endphp
 
@@ -88,6 +85,7 @@
             @else
                 @if($client->address)<div>{{ $client->address }}</div>@endif
                 @if($client->postal_code || $client->city)<div>{{ $client->postal_code }} {{ $client->city }}</div>@endif
+                @if($client->tax_number)<div>{{ doc_label('ЕДБ:') }} {{ $client->tax_number }}</div>@endif
             @endif
         </div>
 
@@ -134,7 +132,7 @@
             <tr class="border-b border-gray-300">
                 <td class="py-2 px-1">{{ $index + 1 }}.</td>
                 <td class="py-2 px-1">{{ $item['code'] ? '[' . $item['code'] . '] ' : '' }}{{ $item['description'] }}</td>
-                <td class="py-2 px-1 text-right">{{ number_format($item['quantity'], 0, ',', '.') }}</td>
+                <td class="py-2 px-1 text-right">{{ $item['qty_text'] }}</td>
                 <td class="py-2 px-1 text-right">{{ number_format($item['unit_price'], 2, ',', '.') }}</td>
                 <td class="py-2 px-1 text-right">{{ number_format($item['discount'], 0) }}%</td>
                 @if($showAdditionalDiscount)<td class="py-2 px-1 text-right">{{ $item['additional_discount'] > 0 ? number_format($item['additional_discount'], 0) . '%' : '-' }}</td>@endif
@@ -182,19 +180,19 @@
         {{-- Right: Tax breakdown table --}}
         <div>
             <table class="text-[8px] border-collapse">
-                <tr class="border-t border-b border-black">
-                    <td class="py-1 px-2">{{ doc_label('Осн. 5%:') }}</td>
-                    <td class="py-1 px-2 text-right">{{ number_format($tax5Base, 2, ',', '.') }}</td>
-                    <td class="py-1 px-2">{{ doc_label('Осн. 18%:') }}</td>
-                    <td class="py-1 px-2 text-right">{{ number_format($tax18Base, 2, ',', '.') }}</td>
+                @foreach($byRate as $r => $row)
+                <tr class="border-b border-black {{ $loop->first ? 'border-t' : '' }}">
+                    <td class="py-1 px-2">{{ doc_label('Осн.') }} {{ $r }}%:</td>
+                    <td class="py-1 px-2 text-right">{{ number_format($row['base'], 2, ',', '.') }}</td>
+                    <td class="py-1 px-2">{{ doc_label('ДДВ') }} {{ $r }}%:</td>
+                    <td class="py-1 px-2 text-right">{{ number_format($row['tax'], 2, ',', '.') }}</td>
+                    <td colspan="2"></td>
+                </tr>
+                @endforeach
+                <tr class="border-b border-black">
+                    <td colspan="2"></td>
                     <td class="py-1 px-2 font-bold">{{ doc_label('Основа:') }}</td>
                     <td class="py-1 px-2 text-right font-bold">{{ number_format($totalBase, 2, ',', '.') }}</td>
-                </tr>
-                <tr class="border-b border-black">
-                    <td class="py-1 px-2">{{ doc_label('ДДВ 5%:') }}</td>
-                    <td class="py-1 px-2 text-right">{{ number_format($tax5Amount, 2, ',', '.') }}</td>
-                    <td class="py-1 px-2">{{ doc_label('ДДВ 18%:') }}</td>
-                    <td class="py-1 px-2 text-right">{{ number_format($tax18Amount, 2, ',', '.') }}</td>
                     <td class="py-1 px-2 font-bold">{{ doc_label('ДДВ:') }}</td>
                     <td class="py-1 px-2 text-right font-bold">{{ number_format($totalTax, 2, ',', '.') }}</td>
                 </tr>
@@ -217,6 +215,7 @@
     @endif
 
     {{-- Notes --}}
+    @include('pdf.partials.legal', ['withRecap' => false, 'withSignature' => false, 'legalFont' => '7pt'])
     @include('pdf.partials.foreign')
     @include('pdf.partials.efaktura')
     @if($notes)

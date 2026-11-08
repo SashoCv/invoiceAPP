@@ -396,7 +396,7 @@ class TradeLedgerController extends Controller implements HasMiddleware
         // cancelled/deleted) — the same set as the stock and the accounting reports.
         // Авансната фактура не е промет на стока: стоката излегува со конечната фактура
         $invoices = $user->invoices()
-            ->where('status', '!=', 'cancelled')
+            ->whereNotIn('status', ['cancelled', 'draft'])
             ->where('document_type', '!=', 'advance')
             ->whereBetween('issue_date', [$yearStart, $toDate])
             ->get(['id', 'invoice_number', 'issue_date', 'total']);

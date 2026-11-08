@@ -219,6 +219,9 @@ Route::middleware('auth')->group(function () {
     Route::get('invoices/{invoice}/efaktura.pdf', [\App\Http\Controllers\EInvoiceController::class, 'ujpPdf'])->name('invoices.efaktura-pdf');
     Route::post('invoices/{invoice}/efaktura', [InvoiceController::class, 'efaktura'])->name('invoices.efaktura');
     Route::patch('invoices/{invoice}/status', [InvoiceController::class, 'updateStatus'])->name('invoices.update-status');
+    Route::post('invoices/{invoice}/issue', [InvoiceController::class, 'issue'])->name('invoices.issue');
+    Route::post('invoices/{invoice}/revert-to-draft', [InvoiceController::class, 'revertToDraft'])->name('invoices.revert-to-draft');
+    Route::post('invoices/{invoice}/payments', [InvoiceController::class, 'recordPayment'])->name('invoices.record-payment');
     Route::post('invoices/{invoice}/send', [InvoiceController::class, 'send'])->name('invoices.send');
     // Документи кон фактура: сторно, книжно одобрение / задолжение, авансна фактура
     Route::post('invoices/{invoice}/storno', [InvoiceController::class, 'storno'])->name('invoices.storno');
@@ -275,6 +278,7 @@ Route::middleware('auth')->group(function () {
         Route::controller(\App\Http\Controllers\Accounting\PayrollController::class)->prefix('payroll')->name('payroll.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('contracts', 'storeContract')->name('contracts.store');
+            Route::post('contracts/from-statement/{statement}', 'storeFromStatement')->name('contracts.from-statement');
             Route::put('contracts/{contract}', 'updateContract')->name('contracts.update');
             Route::delete('contracts/{contract}', 'destroyContract')->name('contracts.destroy');
             Route::get('contracts/{contract}/pdf', 'contractPdf')->name('contracts.pdf');
@@ -382,6 +386,10 @@ Route::middleware('auth')->group(function () {
         Route::post('bank-transactions/{transaction}/allocate', 'allocate')->name('bank-transactions.allocate');
         Route::post('bank-transactions/{transaction}/confirm', 'confirm')->name('bank-transactions.confirm');
         Route::post('bank-transactions/{transaction}/status', 'setStatus')->name('bank-transactions.status');
+        Route::post('bank-statements/{bankStatement}/pdd', 'pddFromStatement')->name('bank-statements.pdd');
+        Route::post('bank-transactions/{transaction}/document', 'uploadDocument')->name('bank-transactions.document.upload');
+        Route::get('bank-transactions/{transaction}/document', 'document')->name('bank-transactions.document');
+        Route::delete('bank-transactions/{transaction}/document', 'removeDocument')->name('bank-transactions.document.remove');
         Route::delete('payment-allocations/{allocation}', 'unallocate')->name('payment-allocations.destroy');
     });
     // Благајна

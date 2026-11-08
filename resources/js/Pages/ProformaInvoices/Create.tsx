@@ -18,6 +18,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber } from '@/lib/utils';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import type { Client, Article, ProformaInvoice, Bundle } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 type ItemSource = 'article' | 'bundle';
 
@@ -305,25 +306,23 @@ export default function CreateProforma({ clients, articles, bundles = [], curren
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                     <Label htmlFor="issue_date">{t('proforma.issue_date')} *</Label>
-                                    <Input
+                                    <DateInput
                                         id="issue_date"
-                                        type="date"
                                         value={data.issue_date}
                                         onChange={(e) => setData('issue_date', e.target.value)}
                                         className="mt-1"
                                         error={errors.issue_date}
-                                    />
+                                   />
                                 </div>
                                 <div>
                                     <Label htmlFor="valid_until">{t('proforma.valid_until')} *</Label>
-                                    <Input
+                                    <DateInput
                                         id="valid_until"
-                                        type="date"
                                         value={data.valid_until}
                                         onChange={(e) => setData('valid_until', e.target.value)}
                                         className="mt-1"
                                         error={errors.valid_until}
-                                    />
+                                   />
                                 </div>
                             </div>
                         </CardContent>
@@ -427,11 +426,11 @@ export default function CreateProforma({ clients, articles, bundles = [], curren
                                                 <Label>{t('proforma.quantity')}</Label>
                                                 <Input
                                                     type="number"
-                                                    step="1"
-                                                    min="1"
-                                                    inputMode="numeric"
+                                                    step="0.001"
+                                                    min="0.001"
+                                                    inputMode="decimal"
                                                     value={item.quantity}
-                                                    onChange={(e) => updateItem(index, 'quantity', Math.trunc(parseFloat(e.target.value)) || 0)}
+                                                    onChange={(e) => updateItem(index, 'quantity', Math.round((parseFloat(e.target.value) || 0) * 1000) / 1000)}
                                                     className="mt-1 h-10 text-base"
                                                 />
                                             </div>

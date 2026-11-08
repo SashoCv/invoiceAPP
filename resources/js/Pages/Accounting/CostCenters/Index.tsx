@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatNumber } from '@/lib/utils';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Result { revenue: number; cogs: number; expenses: number; result: number }
 interface Center extends Result { id: number; code: string; name: string; is_active: boolean }
@@ -55,8 +56,8 @@ export default function CostCentersIndex({ filters, centers, unassigned }: Props
                     <p className="mt-1 max-w-3xl text-sm text-gray-500">{t('cost_centers.subtitle')}</p>
                 </div>
                 <div className="flex items-end gap-2">
-                    <div><Label className="text-xs">{t('books.from')}</Label><Input type="date" className="h-9 w-40" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-                    <div><Label className="text-xs">{t('books.to')}</Label><Input type="date" className="h-9 w-40" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+                    <div><Label className="text-xs">{t('books.from')}</Label><DateInput className="h-9 w-40" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+                    <div><Label className="text-xs">{t('books.to')}</Label><DateInput className="h-9 w-40" value={to} onChange={(e) => setTo(e.target.value)} /></div>
                     <Button variant="outline" onClick={() => router.get('/accounting/cost-centers', { from, to }, { preserveState: true })}>{t('books.show')}</Button>
                     <Button onClick={() => openForm()}><Plus className="mr-2 h-4 w-4" />{t('cost_centers.new')}</Button>
                 </div>

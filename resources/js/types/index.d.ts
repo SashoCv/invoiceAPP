@@ -73,6 +73,7 @@ export interface VatThreshold {
     level: 'ok' | 'warning' | 'danger' | 'crossed';
     previous_year: number;
     previous_turnover: number;
+    unbilled?: { count: number; amount: number };
     crossed: {
         date: string;
         document: string;
@@ -491,6 +492,7 @@ export interface PaginatedData<T> {
 export interface FlashMessages {
     success?: string;
     error?: string;
+    created_client_id?: number | null;
 }
 
 export interface PageProps {

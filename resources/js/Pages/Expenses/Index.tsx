@@ -23,7 +23,7 @@ import {
 import DeleteConfirmDialog from '@/Components/DeleteConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
 import { useTranslation } from '@/hooks/use-translation';
-import { cn, formatNumber, formatDate, sanitizeIntegerInput } from '@/lib/utils';
+import { cn, formatNumber, formatDate, sanitizeDecimalInput } from '@/lib/utils';
 import {
     Plus,
     Pencil,
@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { Textarea } from '@/Components/ui/textarea';
 import type { Expense, ExpenseCategory, RecurringExpense, IncomingInvoice, SpendingAnalysisItem, Client } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface ExpensesIndexProps {
     expenses: Expense[];
@@ -444,7 +445,7 @@ export default function ExpensesIndex({
 
     const updateIncomingItem = (index: number, field: string, value: string) => {
         if (field === 'quantity') {
-            value = sanitizeIntegerInput(value);
+            value = sanitizeDecimalInput(value);
         }
 
         setIncomingForm(prev => {
@@ -497,7 +498,7 @@ export default function ExpensesIndex({
     const today = new Date().toISOString().slice(0, 10);
     const docExt = (i: IncomingInvoice) => i as IncomingInvoice & { document_type?: string; vat_regime?: string; kind?: string };
     const isOverdue = (i: IncomingInvoice) => i.status === 'unpaid' && !!i.due_date && i.due_date < today;
-    const money = (n: number, currency = 'MKD') => `${formatNumber(n, 2)} ${currency === 'MKD' ? 'ден.' : currency}`;
+    const money = (n: number, currency = 'MKD') => `${formatNumber(n, 2)} ${currency}`;
 
     const activeRecurring = recurringExpenses.filter((r) => r.is_active);
     const recurringMonthly = activeRecurring.reduce((s, r) => s + Number(r.amount), 0);
@@ -864,9 +865,9 @@ export default function ExpensesIndex({
                                         <p className="mt-0.5 text-2xl font-semibold tabular-nums text-gray-900">{money(categoryPeriodTotal)}</p>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <Input type="date" value={catFrom} max={catTo} onChange={(e) => handleCategoryPeriodChange(e.target.value, catTo)} className="h-9 w-[9.5rem]" />
+                                        <DateInput value={catFrom} max={catTo} onChange={(e) => handleCategoryPeriodChange(e.target.value, catTo)} className="h-9 w-[9.5rem]" />
                                         <span className="text-gray-400">—</span>
-                                        <Input type="date" value={catTo} min={catFrom} onChange={(e) => handleCategoryPeriodChange(catFrom, e.target.value)} className="h-9 w-[9.5rem]" />
+                                        <DateInput value={catTo} min={catFrom} onChange={(e) => handleCategoryPeriodChange(catFrom, e.target.value)} className="h-9 w-[9.5rem]" />
                                     </div>
                                 </div>
                                 {categoryPeriodTotal === 0 ? (
@@ -978,11 +979,10 @@ export default function ExpensesIndex({
                             </div>
                             <div>
                                 <Label className="mb-2 block">{t('expenses.date')}</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={expenseForm.date}
                                     onChange={(e) => setExpenseForm({ ...expenseForm, date: e.target.value })}
-                                />
+                               />
                                 {expenseErrors.date && (
                                     <p className="text-sm text-red-600 mt-1">{expenseErrors.date}</p>
                                 )}
@@ -1088,22 +1088,20 @@ export default function ExpensesIndex({
                         <div className="grid grid-cols-2 gap-4">
                             <div>
                                 <Label className="mb-2 block">{t('expenses.start_date')}</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={recurringForm.start_date}
                                     onChange={(e) => setRecurringForm({ ...recurringForm, start_date: e.target.value })}
-                                />
+                               />
                                 {recurringErrors.start_date && (
                                     <p className="text-sm text-red-600 mt-1">{recurringErrors.start_date}</p>
                                 )}
                             </div>
                             <div>
                                 <Label className="mb-2 block">{t('expenses.end_date')}</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={recurringForm.end_date}
                                     onChange={(e) => setRecurringForm({ ...recurringForm, end_date: e.target.value })}
-                                />
+                               />
                                 {recurringErrors.end_date && (
                                     <p className="text-sm text-red-600 mt-1">{recurringErrors.end_date}</p>
                                 )}
@@ -1303,10 +1301,8 @@ export default function ExpensesIndex({
                                                 className="h-8 text-sm"
                                             />
                                             <Input
-                                                type="number"
-                                                step="1"
-                                                min="1"
-                                                inputMode="numeric"
+                                                type="text"
+                                                inputMode="decimal"
                                                 value={item.quantity}
                                                 onChange={(e) => updateIncomingItem(index, 'quantity', e.target.value)}
                                                 className="h-9 text-sm"
@@ -1396,22 +1392,20 @@ export default function ExpensesIndex({
                         <div className="grid grid-cols-2 gap-4">
                             <div>
                                 <Label className="mb-2 block">{t('expenses.date')}</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={incomingForm.date}
                                     onChange={(e) => setIncomingForm({ ...incomingForm, date: e.target.value })}
-                                />
+                               />
                                 {incomingErrors.date && (
                                     <p className="text-sm text-red-600 mt-1">{incomingErrors.date}</p>
                                 )}
                             </div>
                             <div>
                                 <Label className="mb-2 block">{t('expenses.due_date')}</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={incomingForm.due_date}
                                     onChange={(e) => setIncomingForm({ ...incomingForm, due_date: e.target.value })}
-                                />
+                               />
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
@@ -1439,11 +1433,10 @@ export default function ExpensesIndex({
                             {incomingForm.status === 'paid' && (
                                 <div>
                                     <Label className="mb-2 block">{t('expenses.paid_date')}</Label>
-                                    <Input
-                                        type="date"
+                                    <DateInput
                                         value={incomingForm.paid_date}
                                         onChange={(e) => setIncomingForm({ ...incomingForm, paid_date: e.target.value })}
-                                    />
+                                   />
                                 </div>
                             )}
                         </div>

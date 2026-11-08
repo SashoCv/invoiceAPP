@@ -31,6 +31,7 @@ export default function CreateGoodsReceipt({ articles, invoices, suppliers = [] 
                     invoice_id: '',
                     dependent_costs: '',
                     supplier_id: '',
+                    supplier_document: '',
                     incoming_invoice_id: '',
                 }}
                 articles={articles}

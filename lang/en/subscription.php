@@ -36,4 +36,5 @@ return [
     'contact_to_subscribe' => 'To subscribe, please contact us:',
     'email_contact' => 'sasocvetanoski@nexsollabs.com',
     'phone_contact' => '+389 XX XXX XXX',
+    'trial_days_left' => 'Trial: :days days left',
 ];

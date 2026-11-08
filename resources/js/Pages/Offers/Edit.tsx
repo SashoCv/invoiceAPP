@@ -18,6 +18,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { ArrowLeft } from 'lucide-react';
 import type { Offer, Client } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface EditOfferProps {
     offer: Offer;
@@ -132,25 +133,23 @@ export default function EditOffer({ offer, clients }: EditOfferProps) {
                                 </div>
                                 <div>
                                     <Label htmlFor="issue_date">{t('offers.issue_date')} *</Label>
-                                    <Input
+                                    <DateInput
                                         id="issue_date"
-                                        type="date"
                                         value={data.issue_date}
                                         onChange={(e) => setData('issue_date', e.target.value)}
                                         className="mt-1"
                                         error={errors.issue_date}
-                                    />
+                                   />
                                 </div>
                                 <div>
                                     <Label htmlFor="valid_until">{t('offers.valid_until')} *</Label>
-                                    <Input
+                                    <DateInput
                                         id="valid_until"
-                                        type="date"
                                         value={data.valid_until}
                                         onChange={(e) => setData('valid_until', e.target.value)}
                                         className="mt-1"
                                         error={errors.valid_until}
-                                    />
+                                   />
                                 </div>
                             </div>
                         </CardContent>

@@ -12,6 +12,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { formatDate, formatNumber } from '@/lib/utils';
 import { CalendarClock, FileDown } from 'lucide-react';
 import type { Agency, VatReturnPeriod, VatThreshold } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface TaxProps {
     agency: Agency | null;
@@ -239,7 +240,7 @@ export default function Tax({ agency, threshold, nextReturn, checklistKeys, stoc
                                     <div className="border-t pt-4">
                                         <Label>{t('vat.register_date')}</Label>
                                         <div className="mt-1 flex gap-2">
-                                            <Input type="date" value={registerDate} onChange={(e) => setRegisterDate(e.target.value)} />
+                                            <DateInput value={registerDate} onChange={(e) => setRegisterDate(e.target.value)} />
                                             <Button
                                                 type="button"
                                                 disabled={!registerDate}

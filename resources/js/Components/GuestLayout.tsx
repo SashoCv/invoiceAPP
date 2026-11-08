@@ -7,7 +7,7 @@ const MODULES = [
     { icon: FileText, title: 'Фактурирање', desc: 'Фактури, профактури, понуди, е-Фактура' },
     { icon: BookOpenCheck, title: 'Сметководство', desc: 'Налози, ДДВ-04, плати, завршна сметка' },
     { icon: Landmark, title: 'Банка и наплата', desc: 'Изводи, ИОС, трошоци, патни налози' },
-    { icon: Package, title: 'Магацин', desc: 'Приемници, испратници, ЕТ и МЕГТ' },
+    { icon: Package, title: 'Магацин', desc: 'Приемници, испратници, ЕТ и МЕТГ' },
 ];
 
 const SHOP_CHANNELS = ['Shopify', 'Ваша онлајн продавница', 'API интеграција'];

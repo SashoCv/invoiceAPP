@@ -45,7 +45,8 @@ class HandleInertiaRequests extends Middleware
                 'subscription' => $user ? [
                     'status' => $user->subscriptionStatus(),
                     'isActive' => $user->hasActiveSubscription(),
-                    'expiresAt' => $user->subscription_expires_at?->toISOString(),
+                    // Во пробен период нема претплата: важи крајот на пробниот период
+                    'expiresAt' => ($user->subscription_expires_at ?? ($user->trial_ends_at?->isFuture() ? $user->trial_ends_at : null))?->toISOString(),
                     'daysRemaining' => $user->daysRemaining(),
                     'plan' => $user->plan ?? 'basic',
                     'hasAccounting' => $user->hasAccounting(),
@@ -67,6 +68,8 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                // Брз внес на партнер од формата за фактура/приемница
+                'created_client_id' => fn () => $request->session()->get('created_client_id'),
             ],
             'locale' => app()->getLocale(),
             'translations' => fn () => $this->getTranslations(),
@@ -76,9 +79,12 @@ class HandleInertiaRequests extends Middleware
     protected function getTranslations(): array
     {
         $locale = app()->getLocale();
+        $path = lang_path($locale);
+        // Клучот зависи од последната измена на јазичните датотеки: по deploy со нови преводи
+        // кешот се освежува сам (порано rememberForever ги враќаше старите текстови до cache:clear)
+        $version = max(array_map('filemtime', glob($path . '/*.php') ?: [$path]));
 
-        return cache()->rememberForever("translations_{$locale}", function () use ($locale) {
-            $path = lang_path($locale);
+        return cache()->rememberForever("translations_{$locale}_{$version}", function () use ($path) {
             $translations = [];
             foreach (glob($path . '/*.php') as $file) {
                 $key = basename($file, '.php');

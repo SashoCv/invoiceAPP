@@ -21,7 +21,9 @@ export interface ArticleValues {
     is_active?: boolean;
 }
 
-const UNITS = ['kom', 'kg', 'l', 'm', 'm²', 'пак', 'час', 'услуга'];
+// Стандардни единици мерка; „kom“/„kg“ од постари записи остануваат избрани ако веќе се зачувани.
+const UNITS = ['ком', 'кг', 'г', 'л', 'м', 'м²', 'м³', 'пак', 'час', 'ден', 'услуга'];
+const OTHER_UNIT = '__other__';
 
 function Field({ id, label, required, error, className, children }: { id?: string; label: string; required?: boolean; error?: string; className?: string; children: React.ReactNode }) {
     return (
@@ -81,8 +83,27 @@ export default function ArticleForm({ title, submitLabel, action, method, initia
                         <Input id="sku" value={data.sku} onChange={(e) => setData('sku', e.target.value)} />
                     </Field>
                     <Field id="unit" label={t('articles.unit')} required error={errors.unit} className="sm:col-span-2">
-                        <Input id="unit" list="article-units" value={data.unit} onChange={(e) => setData('unit', e.target.value)} />
-                        <datalist id="article-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
+                        <Select
+                            value={UNITS.includes(data.unit) ? data.unit : data.unit === '' ? OTHER_UNIT : data.unit}
+                            onValueChange={(v) => setData('unit', v === OTHER_UNIT ? '' : v)}
+                        >
+                            <SelectTrigger id="unit"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                {UNITS.map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                                {data.unit !== '' && !UNITS.includes(data.unit) && (
+                                    <SelectItem value={data.unit}>{data.unit}</SelectItem>
+                                )}
+                                <SelectItem value={OTHER_UNIT}>{t('articles.unit_other')}</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        {data.unit === '' && (
+                            <Input
+                                className="mt-2"
+                                placeholder={t('articles.unit_other_placeholder')}
+                                onBlur={(e) => e.target.value.trim() && setData('unit', e.target.value.trim())}
+                                autoFocus
+                            />
+                        )}
                     </Field>
 
                     <Field id="price" label={t('articles.col_price_net')} required error={errors.price} className="sm:col-span-2">

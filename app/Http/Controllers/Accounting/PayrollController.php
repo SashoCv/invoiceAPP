@@ -197,6 +197,70 @@ class PayrollController extends Controller
         return back()->with('success', __('payroll.contract_saved'));
     }
 
+    /**
+     * Нацрт-договори од исплатите во извод (предлог од ContractSuggestions): секој избран ред станува
+     * договор на дело со нето износот од изводот; лицето се создава ако не постои.
+     * ЕМБГ, описот и видот приход корисникот ги проверува пред е-ПДД пресметката.
+     */
+    public function storeFromStatement(Request $request, \App\Models\BankStatement $statement): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($statement->user_id === $user->id, 404);
+        $v = $request->validate([
+            'rows' => ['required', 'array', 'min:1'],
+            'rows.*.transaction_id' => ['required', 'integer'],
+            'rows.*.income_type_code' => ['required', 'string', 'exists:income_types,code'],
+        ]);
+
+        $suggested = collect(app(\App\Services\Payroll\ContractSuggestions::class)->forStatement($user, $statement))
+            ->flatMap(fn ($g) => collect($g['people'])->map(fn ($p) => $p + ['folio' => $g['folio']]))
+            ->keyBy('transaction_id');
+
+        $created = 0;
+        DB::transaction(function () use ($v, $suggested, $user, $statement, &$created) {
+            foreach ($v['rows'] as $row) {
+                $p = $suggested->get((int) $row['transaction_id']);
+                if (!$p) {
+                    continue; // веќе поврзана ставка или не е исплата по е-ПДД
+                }
+                $type = IncomeType::validOn($row['income_type_code'], $p['date']);
+                if (!$type) {
+                    continue;
+                }
+                $clientId = $p['client_id'] ?? $user->clients()->create([
+                    'name' => $p['name'],
+                    'kind' => 'individual',
+                    'partner_type' => 'supplier',
+                    'bank_account' => $p['account'],
+                    'country' => 'Северна Македонија',
+                ])->id;
+
+                ServiceContract::create([
+                    'user_id' => $user->id,
+                    'client_id' => $clientId,
+                    'number' => $this->nextNumber($user->id, 'contract', (int) substr($p['date'], 0, 4)),
+                    'date' => $p['date'],
+                    'description' => __('payroll.from_statement_description', [
+                        'number' => $statement->number ?? '', 'date' => Carbon::parse($p['date'])->format('d.m.Y'), 'folio' => $p['folio'],
+                    ]),
+                    'income_type_code' => $type->code,
+                    'amount_basis' => 'net',
+                ] + (!empty($p['tax_paid'])
+                    ? PersonalIncomeTax::fromPaid($type, (float) $p['net'], (float) $p['tax_paid'])   // точно како е-ПДД
+                    : PersonalIncomeTax::calculate($type, (float) $p['net'], 'net')));
+                $created++;
+            }
+        });
+
+        // Исплатата е веќе направена по е-ПДД од УЈП → пресметката и поврзувањето се прават сами
+        $calcs = app(\App\Services\Payroll\StatementPdd::class)->run($user, $statement);
+        if ($calcs > 0) {
+            return redirect("/bank-statements/{$statement->id}")->with('success', __('payroll.from_statement_done', ['count' => $created]));
+        }
+
+        return redirect('/accounting/payroll?tab=contracts')->with('success', __('payroll.from_statement_created', ['count' => $created]));
+    }
+
     public function updateContract(Request $request, ServiceContract $contract): RedirectResponse
     {
         $this->own($request, $contract);

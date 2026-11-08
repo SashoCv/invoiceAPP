@@ -48,6 +48,7 @@ import {
     Upload,
 } from 'lucide-react';
 import type { BankTransactionBatch, BankTransaction, BankAccount, Invoice, Client, PaginatedData } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface FormItem {
     type: 'income' | 'expense';
@@ -351,21 +352,19 @@ export default function BankTransactionsIndex({
                     <div className="flex flex-wrap items-end gap-3">
                         <div className="space-y-1">
                             <Label className="text-xs text-gray-500">{t('bank_transactions.filter_date_from')}</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={filterDateFrom}
                                 onChange={(e) => setFilterDateFrom(e.target.value)}
                                 className="w-40 h-9"
-                            />
+                           />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-xs text-gray-500">{t('bank_transactions.filter_date_to')}</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={filterDateTo}
                                 onChange={(e) => setFilterDateTo(e.target.value)}
                                 className="w-40 h-9"
-                            />
+                           />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-xs text-gray-500">{t('bank_transactions.bank_account')}</Label>
@@ -602,11 +601,10 @@ export default function BankTransactionsIndex({
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
                                 <Label>{t('bank_transactions.date')}</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={formHeader.date}
                                     onChange={(e) => setFormHeader(prev => ({ ...prev, date: e.target.value }))}
-                                />
+                               />
                                 {errors.date && <p className="text-xs text-red-500">{errors.date}</p>}
                             </div>
                             <div className="space-y-1.5">

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Card, CardContent } from '@/Components/ui/card';
 import {
@@ -16,6 +15,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber } from '@/lib/utils';
 import { Download, Search, BarChart3 } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface ArticleData {
     id: number;
@@ -119,21 +119,19 @@ export default function PurchasePrices({ articles, filters }: Props) {
                     <div className="flex flex-wrap items-end gap-3">
                         <div className="space-y-1">
                             <Label className="text-xs text-gray-500">{t('inventory.date_from')}</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={dateFrom}
                                 onChange={(e) => setDateFrom(e.target.value)}
                                 className="w-40 h-9"
-                            />
+                           />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-xs text-gray-500">{t('inventory.date_to')}</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={dateTo}
                                 onChange={(e) => setDateTo(e.target.value)}
                                 className="w-40 h-9"
-                            />
+                           />
                         </div>
                         <Button size="sm" onClick={applyFilters} className="h-9">
                             <Search className="w-4 h-4 mr-1" />

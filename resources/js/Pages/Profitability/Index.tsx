@@ -3,7 +3,6 @@ import { Head, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import {
     Table,
@@ -25,6 +24,7 @@ import {
     ArrowUpDown,
     Package,
 } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface ArticleData {
     id: number;
@@ -138,21 +138,19 @@ export default function Index({
                     <div className="flex items-center gap-2">
                         <div className="flex items-center gap-2">
                             <Label className="text-sm text-gray-500 whitespace-nowrap">{t('profitability.from')}</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={fromDate}
                                 onChange={(e) => setFromDate(e.target.value)}
                                 className="w-[150px] h-9"
-                            />
+                           />
                         </div>
                         <div className="flex items-center gap-2">
                             <Label className="text-sm text-gray-500 whitespace-nowrap">{t('profitability.to')}</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={toDate}
                                 onChange={(e) => setToDate(e.target.value)}
                                 className="w-[150px] h-9"
-                            />
+                           />
                         </div>
                         <Button size="sm" onClick={applyFilter}>
                             {t('profitability.apply')}

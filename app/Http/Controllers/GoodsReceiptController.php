@@ -96,13 +96,17 @@ class GoodsReceiptController extends Controller implements HasMiddleware
             'type' => ['nullable', 'in:' . implode(',', GoodsReceipt::TYPES)],
             'invoice_id' => ['nullable', 'integer'],
             'dependent_costs' => ['nullable', 'numeric', 'min:0'],
-            'supplier_id' => ['nullable', 'integer'],
+            // Набавка мора да има добавувач (за картицата на добавувачот и поврзување со влезната фактура)
+            'supplier_id' => ['nullable', 'required_if:type,purchase', 'integer', \Illuminate\Validation\Rule::exists('clients', 'id')->where('user_id', $request->user()->id)],
+            'supplier_document' => ['nullable', 'string', 'max:100'],
             'incoming_invoice_id' => ['nullable', 'integer'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.article_id' => ['required', 'exists:articles,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.article_id' => ['required', \Illuminate\Validation\Rule::exists('articles', 'id')->where('user_id', $request->user()->id)],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
             'items.*.cost_price' => ['required_unless:type,customer_return', 'nullable', 'numeric', 'min:0'],
             'items.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ], [
+            'supplier_id.required_if' => __('inventory.supplier_required'),
         ]);
 
         $user = $request->user();
@@ -189,13 +193,17 @@ class GoodsReceiptController extends Controller implements HasMiddleware
             'type' => ['nullable', 'in:' . implode(',', GoodsReceipt::TYPES)],
             'invoice_id' => ['nullable', 'integer'],
             'dependent_costs' => ['nullable', 'numeric', 'min:0'],
-            'supplier_id' => ['nullable', 'integer'],
+            // Набавка мора да има добавувач (за картицата на добавувачот и поврзување со влезната фактура)
+            'supplier_id' => ['nullable', 'required_if:type,purchase', 'integer', \Illuminate\Validation\Rule::exists('clients', 'id')->where('user_id', $request->user()->id)],
+            'supplier_document' => ['nullable', 'string', 'max:100'],
             'incoming_invoice_id' => ['nullable', 'integer'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.article_id' => ['required', 'exists:articles,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.article_id' => ['required', \Illuminate\Validation\Rule::exists('articles', 'id')->where('user_id', $request->user()->id)],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
             'items.*.cost_price' => ['required_unless:type,customer_return', 'nullable', 'numeric', 'min:0'],
             'items.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ], [
+            'supplier_id.required_if' => __('inventory.supplier_required'),
         ]);
 
         $user = $request->user();
@@ -307,6 +315,7 @@ class GoodsReceiptController extends Controller implements HasMiddleware
             'invoice_id' => $invoiceId,
             'dependent_costs' => $type === 'purchase' ? (float) ($validated['dependent_costs'] ?? 0) : 0,
             'supplier_id' => $supplierId,
+            'supplier_document' => $type === 'purchase' ? ($validated['supplier_document'] ?? null) : null,
             'incoming_invoice_id' => $incomingId,
         ];
     }

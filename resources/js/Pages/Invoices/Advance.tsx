@@ -10,6 +10,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useIsVatPayer } from '@/hooks/use-vat';
 import { formatNumber } from '@/lib/utils';
 import { ArrowLeft } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Props {
     clients: { id: number; name: string; company: string | null }[];
@@ -57,7 +58,7 @@ export default function AdvanceInvoice({ clients, costCenters }: Props) {
                             </div>
                             <div>
                                 <Label>{t('documents.advance_date')} *</Label>
-                                <Input type="date" className="mt-1" value={form.data.issue_date} onChange={(e) => form.setData('issue_date', e.target.value)} error={form.errors.issue_date} />
+                                <DateInput className="mt-1" value={form.data.issue_date} onChange={(e) => form.setData('issue_date', e.target.value)} error={form.errors.issue_date} />
                             </div>
                             <div className="md:col-span-2">
                                 <Label>{t('invoices.description')} *</Label>

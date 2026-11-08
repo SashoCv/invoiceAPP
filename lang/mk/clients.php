@@ -158,4 +158,13 @@ return [
     'search_partner' => 'Име, ЕДБ или е-пошта…',
     'never_invoiced' => '—',
     'archived_link' => 'Архивирани',
+    'company_required' => 'Внесете го името на фирмата.',
+    'full_name' => 'Име и презиме',
+    'quick_title' => 'Нов купувач',
+    'quick_title_supplier' => 'Нов добавувач',
+    'quick_desc' => 'Основни податоци; останатото може да го дополните подоцна во картицата на партнерот.',
+    'quick_foreign' => 'Странски партнер (извоз / услуги од странство)',
+    'quick_save' => 'Зачувај и избери',
+    'quick_new_customer' => 'Нов купувач',
+    'quick_new_supplier' => 'Нов добавувач',
 ];

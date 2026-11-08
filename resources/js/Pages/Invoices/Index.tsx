@@ -41,6 +41,7 @@ import EmptyState from '@/Components/EmptyState';
 import StatCard from '@/Components/StatCard';
 import SortableTableHead from '@/Components/SortableTableHead';
 import type { Invoice, Client, PaginatedData } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface InvoicesIndexProps {
     invoices: PaginatedData<Invoice>;
@@ -63,7 +64,6 @@ interface InvoicesIndexProps {
 const statusVariants: Record<string, 'success' | 'info' | 'gray' | 'destructive' | 'warning'> = {
     draft: 'gray',
     sent: 'info',
-    unpaid: 'warning',
     paid: 'success',
     overdue: 'destructive',
     cancelled: 'gray',
@@ -90,7 +90,7 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, summary 
 
     const openStatusDialog = (invoice: Invoice) => {
         setStatusInvoice(invoice);
-        setNewStatus(invoice.status);
+        setNewStatus(invoice.status === 'draft' ? 'sent' : invoice.status === 'paid' ? 'paid' : 'sent');
     };
 
     const submitStatusChange = () => {
@@ -300,10 +300,10 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, summary 
                         </div>
                         <div className="flex w-full items-center gap-1.5 rounded-md border border-input bg-white px-2 sm:w-auto sm:shrink-0">
                             <CalendarDays className="h-4 w-4 shrink-0 text-gray-400" />
-                            <input type="date" value={toIso(filters.date_from)} onChange={(e) => apply({ date_from: e.target.value || undefined })} aria-label={t('invoices.date_from')}
+                            <DateInput wrapperClassName="w-40"  value={toIso(filters.date_from)} onChange={(e) => apply({ date_from: e.target.value || undefined })} aria-label={t('invoices.date_from')}
                                 className="h-[34px] min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-gray-700 focus:outline-none focus:ring-0 sm:w-[128px] sm:flex-none" />
                             <span className="text-gray-300">–</span>
-                            <input type="date" value={toIso(filters.date_to)} onChange={(e) => apply({ date_to: e.target.value || undefined })} aria-label={t('invoices.date_to')}
+                            <DateInput wrapperClassName="w-40"  value={toIso(filters.date_to)} onChange={(e) => apply({ date_to: e.target.value || undefined })} aria-label={t('invoices.date_to')}
                                 className="h-[34px] min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-gray-700 focus:outline-none focus:ring-0 sm:w-[128px] sm:flex-none" />
                         </div>
                         {hasFilters && (
@@ -401,12 +401,13 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, summary 
                                                                 external: true,
                                                                 target: '_blank',
                                                             },
-                                                            {
+                                                            // Се менува и брише само нацрт; издадена фактура: сторно / книжно одобрение
+                                                            ...(invoice.status === 'draft' ? [{
                                                                 label: t('invoices.edit_invoice'),
                                                                 icon: Pencil,
                                                                 href: `/invoices/${invoice.id}/edit`,
                                                                 disabled: !isActive,
-                                                            },
+                                                            }] : []),
                                                             {
                                                                 label: t('invoices.duplicate'),
                                                                 icon: Copy,
@@ -433,20 +434,21 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, summary 
                                                                 external: true,
                                                                 target: '_blank',
                                                             },
-                                                            {
+                                                            // е-Фактура и статус само за издадена (нацртот прво се издава; откажаната е конечна)
+                                                            ...(invoice.status !== 'draft' && invoice.status !== 'cancelled' ? [{
                                                                 label: (invoice as { efaktura_status?: string | null }).efaktura_status ? t('efaktura.open') : t('efaktura.make'),
                                                                 icon: FileCode2,
                                                                 onClick: () => ((invoice as { efaktura_status?: string | null }).efaktura_status
                                                                     ? router.visit('/e-invoices')
                                                                     : router.post('/e-invoices', { ids: [invoice.id] })),
                                                                 disabled: !isActive,
-                                                            },
-                                                            {
-                                                                label: t('invoices.change_status'),
+                                                            }] : []),
+                                                            ...(invoice.status !== 'cancelled' ? [{
+                                                                label: invoice.status === 'draft' ? t('invoices.issue') : t('invoices.change_status'),
                                                                 icon: RefreshCw,
                                                                 onClick: () => openStatusDialog(invoice),
                                                                 disabled: !isActive,
-                                                            },
+                                                            }] : []),
                                                             // TODO: Enable when email sending is implemented
                                                             // {
                                                             //     label: t('invoices.send_invoice'),
@@ -454,13 +456,13 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, summary 
                                                             //     onClick: () => openSendDialog(invoice),
                                                             //     disabled: !isActive,
                                                             // },
-                                                            {
+                                                            ...(invoice.status === 'draft' ? [{
                                                                 label: t('invoices.delete'),
                                                                 icon: Trash2,
                                                                 onClick: () => setDeleteInvoice(invoice),
-                                                                variant: 'destructive',
+                                                                variant: 'destructive' as const,
                                                                 disabled: !isActive,
-                                                            },
+                                                            }] : []),
                                                         ]}
                                                     />
                                                     )}
@@ -522,12 +524,19 @@ export default function InvoicesIndex({ invoices, clients, showDeleted, summary 
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="draft">{t('invoices.status_draft')}</SelectItem>
-                                <SelectItem value="sent">{t('invoices.status_sent')}</SelectItem>
-                                <SelectItem value="unpaid">{t('invoices.status_unpaid')}</SelectItem>
-                                <SelectItem value="paid">{t('invoices.status_paid')}</SelectItem>
-                                <SelectItem value="overdue">{t('invoices.status_overdue')}</SelectItem>
-                                <SelectItem value="cancelled">{t('invoices.status_cancelled')}</SelectItem>
+                                {/* Нацрт: издади или откажи. Издадена: рачно „платена“ или назад во „издадена“.
+                                    Откажување на издадена = сторно (од деталите на фактурата). */}
+                                {statusInvoice?.status === 'draft' ? (
+                                    <>
+                                        <SelectItem value="sent">{t('invoices.status_issue_option')}</SelectItem>
+                                        <SelectItem value="cancelled">{t('invoices.status_cancelled')}</SelectItem>
+                                    </>
+                                ) : (
+                                    <>
+                                        <SelectItem value="sent">{t('invoices.status_sent')}</SelectItem>
+                                        <SelectItem value="paid">{t('invoices.status_paid')}</SelectItem>
+                                    </>
+                                )}
                             </SelectContent>
                         </Select>
                     </div>

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import {
@@ -10,6 +9,7 @@ import {
     Package, Pencil, Phone, Plus, Scale, Wallet,
 } from 'lucide-react';
 import type { Client } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface ArticleBreakdown { name: string; total_quantity: number; total_amount: number }
 
@@ -207,9 +207,9 @@ export default function ShowClient({ client, stats, articleBreakdown, card, side
                                 ))}
                             </div>
                             <div className="flex items-center gap-2">
-                                <Input type="date" className="h-9 w-[9.5rem]" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
+                                <DateInput className="h-9 w-[9.5rem]" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
                                 <span className="text-gray-400">—</span>
-                                <Input type="date" className="h-9 w-[9.5rem]" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
+                                <DateInput className="h-9 w-[9.5rem]" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
                                 <Button size="sm" variant="outline" onClick={() => load({})} disabled={range.from === filters.from && range.to === filters.to}>{t('clients.card_apply')}</Button>
                             </div>
                         </div>

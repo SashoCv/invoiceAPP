@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber } from '@/lib/utils';
 import { AlertTriangle, CheckCircle2, Search, ShieldCheck } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Transaction {
     kind: string;
@@ -123,11 +124,11 @@ export default function PaymentCheck({ connected, result, filters }: Props) {
                                 <div className="flex flex-wrap items-end gap-3">
                                     <div className="space-y-1">
                                         <Label className="text-xs text-gray-500">{t('shopify.audit_from')}</Label>
-                                        <Input type="date" value={dateFrom} max={dateTo} onChange={(e) => setDateFrom(e.target.value)} className="w-40 h-9" />
+                                        <DateInput value={dateFrom} max={dateTo} onChange={(e) => setDateFrom(e.target.value)} className="w-40 h-9" />
                                     </div>
                                     <div className="space-y-1">
                                         <Label className="text-xs text-gray-500">{t('shopify.audit_to')}</Label>
-                                        <Input type="date" value={dateTo} min={dateFrom} onChange={(e) => setDateTo(e.target.value)} className="w-40 h-9" />
+                                        <DateInput value={dateTo} min={dateFrom} onChange={(e) => setDateTo(e.target.value)} className="w-40 h-9" />
                                     </div>
                                     <Button size="sm" className="h-9 gap-1.5" onClick={() => run()} disabled={running} loading={running}>
                                         <Search className="w-4 h-4" />

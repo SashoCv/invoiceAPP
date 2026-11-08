@@ -63,4 +63,8 @@ return [
     'f32' => 'Assignment of claim',
     'warning_advances' => 'There are :count customer payments without an invoice (:amount MKD). If they are advances, issue an advance invoice — VAT is due when the advance is received.',
     'warning_missing_rates' => 'No NBRM rate for :dates — foreign-currency documents are not converted to MKD. Refresh the exchange rates before filing.',
+    'submit_confirm_title' => 'Mark the return as submitted?',
+    'submit_confirm_desc' => 'The fields are frozen, the VAT entry (D 230 / C 130) is posted and the period is locked — documents dated in it can no longer be changed.',
+    'reopen_confirm_title' => 'Reopen the period?',
+    'reopen_confirm_desc' => 'The VAT entry is deleted and the lock moves back before the period start. This also unlocks later periods.',
 ];

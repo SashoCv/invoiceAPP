@@ -54,6 +54,7 @@ import {
     ChevronRight,
     BarChart3,
     CalendarDays,
+    FileInput,
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import type { PageProps } from '@/types';
@@ -122,6 +123,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
     const showNew = new Date().toISOString().slice(0, 10) <= NEW_UNTIL;
 
     const is = (prefix: string) => currentPath === prefix || currentPath.startsWith(prefix + '/') || currentPath.startsWith(prefix + '?');
+    const isIncomingTab = /[?&]tab=incoming\b/.test(currentPath);
     const navSections: NavSection[] = [
         {
             key: 'home',
@@ -170,7 +172,9 @@ export default function AppLayout({ children }: PropsWithChildren) {
             label: t('navigation.section_money'),
             icon: Landmark,
             items: [
-                { name: t('navigation.expenses'), href: '/expenses', icon: Receipt, active: is('/expenses') },
+                { name: t('navigation.expenses'), href: '/expenses', icon: Receipt, active: is('/expenses') && !isIncomingTab },
+                // Влезните фактури (основа за КУФ) се посебна ставка, не само јазиче во „Трошоци“
+                { name: t('navigation.incoming_invoices'), href: '/expenses?tab=incoming', icon: FileInput, active: is('/expenses') && isIncomingTab },
                 { name: t('navigation.bank_transactions'), href: '/bank-transactions', icon: Landmark, active: is('/bank-transactions') || is('/bank-statements') },
                 ...(hasAccounting ? [{ name: t('books.nav_cash'), href: '/cash', icon: Banknote, active: is('/cash'), isNew: true }] : []),
             ],
@@ -467,7 +471,11 @@ export default function AppLayout({ children }: PropsWithChildren) {
                                 {!isAdmin && auth.subscription ? (
                                     <p className={cn('truncate text-[10px]', subscriptionActive ? 'text-gray-500' : 'text-red-500')}>
                                         {subscriptionActive
-                                            ? `${t('subscription.expires_at')}: ${formatDate(auth.subscription.expiresAt!)}`
+                                            ? auth.subscription.status === 'trial'
+                                                ? t('subscription.trial_days_left', { days: auth.subscription.daysRemaining ?? 0 })
+                                                : auth.subscription.expiresAt
+                                                    ? `${t('subscription.expires_at')}: ${formatDate(auth.subscription.expiresAt)}`
+                                                    : t('subscription.status_active')
                                             : t('subscription.status_expired')}
                                     </p>
                                 ) : (

@@ -40,4 +40,5 @@ return [
     'date_to' => 'To date',
     'clear_filters' => 'Clear',
     'of' => 'of',
+    'unsaved_confirm' => 'You have unsaved changes. Leave the page anyway?',
 ];

@@ -10,6 +10,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useIsVatPayer } from '@/hooks/use-vat';
 import { formatNumber } from '@/lib/utils';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Line { description: string; code: string; quantity: number; unit_price: number; tax_rate: number; discount: number; article_id: string; max?: number }
 interface OriginalItem { id: number; description: string; code: string | null; quantity: number; unit_price: number; tax_rate: number; discount: number; article_id: number | null }
@@ -97,11 +98,11 @@ export default function InvoiceNote({ type, original, clients, articles, reasons
                             )}
                             <div>
                                 <Label>{t('invoices.issue_date')} *</Label>
-                                <Input type="date" className="mt-1" value={form.data.issue_date} onChange={(e) => form.setData('issue_date', e.target.value)} error={form.errors.issue_date} />
+                                <DateInput className="mt-1" value={form.data.issue_date} onChange={(e) => form.setData('issue_date', e.target.value)} error={form.errors.issue_date} />
                             </div>
                             <div>
                                 <Label>{t('invoices.due_date')}</Label>
-                                <Input type="date" className="mt-1" value={form.data.due_date} onChange={(e) => form.setData('due_date', e.target.value)} error={form.errors.due_date} />
+                                <DateInput className="mt-1" value={form.data.due_date} onChange={(e) => form.setData('due_date', e.target.value)} error={form.errors.due_date} />
                             </div>
                             <div>
                                 <Label>{t('documents.reason')}</Label>
@@ -162,7 +163,7 @@ export default function InvoiceNote({ type, original, clients, articles, reasons
                                     )}
                                     <div className="md:col-span-1">
                                         <Label className="text-xs">{t('invoices.quantity')}</Label>
-                                        <Input type="number" min="1" step="1" max={l.max} className="mt-1" value={l.quantity} onChange={(e) => setLine(i, { quantity: Math.trunc(Number(e.target.value)) || 0 })} />
+                                        <Input type="number" min="0.001" step="0.001" max={l.max} inputMode="decimal" className="mt-1" value={l.quantity} onChange={(e) => setLine(i, { quantity: Math.round(Number(e.target.value) * 1000) / 1000 || 0 })} />
                                     </div>
                                     <div className="md:col-span-2">
                                         <Label className="text-xs">{t('invoices.unit_price')}</Label>

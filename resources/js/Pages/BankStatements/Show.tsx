@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Button } from '@/Components/ui/button';
@@ -11,7 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/Components/ui/dropdown-menu';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Link2, MoreHorizontal, RefreshCw, Trash2, X } from 'lucide-react';
+import ContractSuggestionsCard, { type IncomeTypeOption, type SuggestionGroup } from '@/Components/Bank/ContractSuggestionsCard';
+import { AlertTriangle, ArrowLeft, CheckCircle2, FilePlus2, Info, Link2, MoreHorizontal, Paperclip, Receipt, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 
 interface Allocation { id: number; amount: number; label: string; url: string | null }
 interface Tx {
@@ -20,7 +21,10 @@ interface Tx {
     match_status: 'matched' | 'suggested' | 'unmatched' | 'ignored'; category: string | null;
     suggestion: { documents?: { type: string; id: number; number: string; open: number }[]; unallocated?: number } | null;
     allocated: number; allocations: Allocation[];
+    check: { code: CheckCode; level: 'warning' | 'info'; params?: Record<string, string> } | null;
+    document: { name: string; url: string } | null;
 }
+type CheckCode = 'needs_invoice' | 'needs_invoice_np' | 'needs_receipt' | 'needs_receipt_np' | 'needs_pdd' | 'needs_pdd_tax' | 'pdd_tax_paid' | 'pdd_tax_for' | 'pdd_contract_ready' | 'confirm_tax' | 'confirm_match' | 'unknown_payment';
 interface OpenDoc { id: number; type: string; number: string; date: string; due_date: string | null; open: number; partner: string | null }
 interface Props {
     statement: {
@@ -38,14 +42,30 @@ const STATUS_TONE: Record<string, string> = {
     unmatched: 'bg-gray-100 text-gray-600',
     ignored: 'bg-gray-50 text-gray-400 line-through',
 };
-const CATEGORIES = ['card_settlement', 'expense', 'bank_fee', 'tax', 'salary', 'payroll', 'travel', 'transfer', 'loan', 'owner', 'other'];
+const PDD_CODES: CheckCode[] = ['needs_pdd', 'needs_pdd_tax', 'pdd_tax_paid', 'pdd_tax_for', 'pdd_contract_ready'];
+const CATEGORIES = ['card_settlement', 'card_purchase', 'expense', 'bank_fee', 'tax', 'salary', 'payroll', 'travel', 'transfer', 'loan', 'owner', 'other'];
 
-export default function BankStatementShow({ statement: s, transactions, partners }: Props) {
+export default function BankStatementShow({ statement: s, transactions, partners, contractSuggestions = [], incomeTypes = [] }: Props & { contractSuggestions?: SuggestionGroup[]; incomeTypes?: IncomeTypeOption[] }) {
     const { t } = useTranslation();
     const [allocating, setAllocating] = useState<Tx | null>(null);
     const [partnerId, setPartnerId] = useState<string>('');
     const [docs, setDocs] = useState<OpenDoc[]>([]);
     const [amounts, setAmounts] = useState<Record<string, string>>({});
+    // Еден скриен file input за сите ставки — знае за која ставка е отворен
+    const fileInput = useRef<HTMLInputElement>(null);
+    const [uploadFor, setUploadFor] = useState<number | null>(null);
+    const pickDocument = (tx: Tx) => { setUploadFor(tx.id); fileInput.current?.click(); };
+    const uploadDocument = (file: File | undefined) => {
+        if (!file || uploadFor === null) return;
+        router.post(`/bank-transactions/${uploadFor}/document`, { file }, { forceFormData: true, preserveScroll: true, onFinish: () => { setUploadFor(null); if (fileInput.current) fileInput.current.value = ''; } });
+    };
+
+    // Преглед: колку ставки се затворени автоматски и што уште бара документ
+    const active = transactions.filter((x) => x.match_status !== 'ignored');
+    const done = active.filter((x) => !x.check).length;
+    const warnings = active.filter((x) => x.check?.level === 'warning');
+    const byCode = warnings.reduce<Record<string, number>>((a, x) => ({ ...a, [x.check!.code]: (a[x.check!.code] ?? 0) + 1 }), {});
+
     const balances = useForm({ number: s.number ?? '', opening_balance: s.opening_balance ?? '', closing_balance: s.closing_balance ?? '' });
 
     const left = allocating ? allocating.amount - allocating.allocated : 0;
@@ -115,6 +135,27 @@ export default function BankStatementShow({ statement: s, transactions, partners
                     )}
                 </div>
             </div>
+
+            <input ref={fileInput} type="file" accept=".pdf,.jpg,.jpeg,.png,.heic,.webp" className="hidden" onChange={(e) => uploadDocument(e.target.files?.[0])} />
+
+            <Card className={cn('mb-6 border-l-4', warnings.length ? 'border-l-amber-400' : 'border-l-green-500')}>
+                <CardContent className="flex flex-wrap items-center gap-x-8 gap-y-3 py-4">
+                    <div className="flex items-center gap-2">
+                        {warnings.length ? <AlertTriangle className="h-5 w-5 text-amber-500" /> : <CheckCircle2 className="h-5 w-5 text-green-600" />}
+                        <div>
+                            <div className="text-sm font-semibold text-gray-900">{warnings.length ? t('bank.check_summary_open', { count: warnings.length }) : t('bank.check_summary_ok')}</div>
+                            <div className="text-xs text-gray-500">{t('bank.check_summary_done', { done, total: active.length })}</div>
+                        </div>
+                    </div>
+                    {Object.entries(byCode).map(([code, n]) => (
+                        <div key={code} className="text-sm text-gray-700"><span className="font-semibold">{n}</span> · {t(`bank.check_${code}_short`)}</div>
+                    ))}
+                </CardContent>
+            </Card>
+
+            {contractSuggestions.length > 0 && (
+                <ContractSuggestionsCard statementId={s.id} groups={contractSuggestions} incomeTypes={incomeTypes} />
+            )}
 
             <Card className="mb-6">
                 <CardContent className="grid grid-cols-2 gap-4 pt-6 md:grid-cols-6">
@@ -196,6 +237,50 @@ export default function BankStatementShow({ statement: s, transactions, partners
                                         {tx.suggestion?.unallocated && (
                                             <div className="mt-1 text-xs text-amber-700">{t('bank.unallocated_left', { amount: formatNumber(tx.suggestion.unallocated, 2) })}</div>
                                         )}
+                                        {tx.document && (
+                                            <div className="mt-1 flex items-center gap-1 text-xs">
+                                                <Paperclip className="h-3 w-3 text-gray-400" />
+                                                <a href={tx.document.url} target="_blank" rel="noreferrer" className="max-w-[12rem] truncate text-blue-600 hover:underline">{tx.document.name}</a>
+                                                <button onClick={() => router.delete(`/bank-transactions/${tx.id}/document`, { preserveScroll: true })} className="text-gray-300 hover:text-red-500" title={t('bank.document_remove')}>
+                                                    <X className="h-3 w-3" />
+                                                </button>
+                                            </div>
+                                        )}
+                                        {tx.check && (
+                                            <div className={cn('mt-1.5 rounded-md px-2 py-1.5 text-xs', tx.check.level === 'warning' ? 'bg-amber-50 text-amber-900' : 'bg-gray-50 text-gray-600')}>
+                                                <div className="flex items-start gap-1.5">
+                                                    {tx.check.level === 'warning' ? <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> : <Info className="mt-0.5 h-3 w-3 shrink-0" />}
+                                                    <span>{t(`bank.check_${tx.check.code}`, tx.check.params)}</span>
+                                                </div>
+                                                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-[1.125rem]">
+                                                    {(tx.check.code === 'needs_invoice' || tx.check.code === 'needs_invoice_np') && (
+                                                        <Link href={`/invoices/create${tx.client_id ? `?client_id=${tx.client_id}` : ''}`} className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline">
+                                                            <FilePlus2 className="h-3 w-3" />{t('bank.action_issue_invoice')}
+                                                        </Link>
+                                                    )}
+                                                    {(tx.check.code === 'needs_receipt' || tx.check.code === 'needs_receipt_np' || tx.check.code === 'unknown_payment') && (
+                                                        <Link href="/expenses?tab=incoming" className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline">
+                                                            <Receipt className="h-3 w-3" />{t('bank.action_incoming_invoice')}
+                                                        </Link>
+                                                    )}
+                                                    {tx.check.code === 'pdd_contract_ready' && (
+                                                        <button onClick={() => router.post(`/bank-statements/${s.id}/pdd`, {}, { preserveScroll: true })} className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline">
+                                                            <FilePlus2 className="h-3 w-3" />{t('bank.action_make_pdd')}
+                                                        </button>
+                                                    )}
+                                                    {PDD_CODES.includes(tx.check.code) && tx.check.code !== 'pdd_contract_ready' && (
+                                                        <Link href="/accounting/payroll?tab=contracts" className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline">
+                                                            <FilePlus2 className="h-3 w-3" />{t('bank.action_contracts')}
+                                                        </Link>
+                                                    )}
+                                                    {!PDD_CODES.includes(tx.check.code) && (
+                                                        <button onClick={() => pickDocument(tx)} className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline">
+                                                            <Upload className="h-3 w-3" />{t(tx.type === 'income' ? 'bank.action_attach_proof' : 'bank.action_attach_receipt')}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )}
                                     </TableCell>
                                     <TableCell className="whitespace-nowrap text-right">
                                         {tx.match_status === 'suggested' && tx.suggestion?.documents && (
@@ -213,6 +298,7 @@ export default function BankStatementShow({ statement: s, transactions, partners
                                                 <Button size="sm" variant="ghost" className="h-7 w-7 p-0"><MoreHorizontal className="h-4 w-4" /></Button>
                                             </DropdownMenuTrigger>
                                             <DropdownMenuContent align="end">
+                                                <DropdownMenuItem onClick={() => pickDocument(tx)}><Paperclip className="mr-2 h-4 w-4" />{tx.document ? t('bank.document_replace') : t('bank.document_attach')}</DropdownMenuItem>
                                                 {CATEGORIES.map((c) => (
                                                     <DropdownMenuItem key={c} onClick={() => setStatus(tx, 'matched', c)}>{t('bank.mark_as')}: {t(`bank.category_${c}`)}</DropdownMenuItem>
                                                 ))}

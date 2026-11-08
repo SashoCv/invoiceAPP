@@ -31,9 +31,9 @@ class StockMovement extends Model
     ];
 
     protected $casts = [
-        'quantity' => 'integer',
-        'quantity_before' => 'integer',
-        'quantity_after' => 'integer',
+        'quantity' => 'float',
+        'quantity_before' => 'float',
+        'quantity_after' => 'float',
         'cost_price' => 'decimal:4',
         'tax_rate' => 'decimal:2',
         'retail_price' => 'decimal:4',

@@ -36,8 +36,10 @@ class Invoice extends Model
         'cost_center_id',
         'currency',
         'issue_date',
+        'supply_date',
         'due_date',
         'status',
+        'issued_at',
         'subtotal',
         'tax_rate',
         'tax_amount',
@@ -61,7 +63,9 @@ class Invoice extends Model
     protected $casts = [
         'efaktura_sent_at' => 'datetime',
         'issue_date' => 'date',
+        'supply_date' => 'date',
         'due_date' => 'date',
+        'issued_at' => 'datetime',
         'paid_date' => 'date',
         'last_sent_at' => 'datetime',
         'subtotal' => 'decimal:2',
@@ -172,6 +176,40 @@ class Invoice extends Model
             || $this->isStornoed();
     }
 
+    /** Нацрт: не е издаден, не се книжи, не влегува во ДДВ ни во залихата. */
+    public function isDraft(): bool
+    {
+        return $this->status === 'draft';
+    }
+
+    /**
+     * Издадена фактура се менува само преку сторно или книжно одобрение/задолжение.
+     * Враќање во нацрт е дозволено само ако фактурата сè уште не „излегла“ од програмата:
+     * не е испратена до УЈП, нема плаќања, нема поврзани документи и периодот не е заклучен.
+     * Враќа причина зошто не смее, или null кога смее.
+     */
+    public function revertBlocker(): ?string
+    {
+        if ($this->isDraft() || $this->document_type !== 'invoice' || $this->status === 'cancelled') {
+            return __('documents.revert_not_invoice');
+        }
+        if ($this->isLocked()) {
+            return __('documents.locked');
+        }
+        if ((float) $this->paid_amount > 0 || \App\Models\PaymentAllocation::where('document_type', 'invoice')->where('document_id', $this->id)->exists()) {
+            return __('documents.revert_has_payments');
+        }
+        if ($this->relatedDocuments()->exists() || $this->advanceUsages()->exists() || $this->advances()->exists()) {
+            return __('documents.locked_delete');
+        }
+        $locked = $this->user?->agency?->locked_until;
+        if ($locked && $this->issue_date && $this->issue_date->toDateString() <= $locked->toDateString()) {
+            return __('books.period_locked', ['date' => $locked->format('d.m.Y')]);
+        }
+
+        return null;
+    }
+
     /** Износ за плаќање по одбивање на авансите */
     public function getPayableAttribute(): float
     {
@@ -180,13 +218,24 @@ class Invoice extends Model
 
     public function calculateTotals(): void
     {
-        $this->subtotal = $this->items->sum(function ($item) {
-            $lineTotal = $item->quantity * $item->unit_price;
-            $afterDiscount = $lineTotal * (1 - $item->discount / 100);
-            return $afterDiscount * (1 - ($item->additional_discount ?? 0) / 100);
-        });
-        $this->tax_amount = $this->items->sum('tax_amount');
-        $this->total = $this->subtotal + $this->tax_amount;
+        // ДДВ се пресметува по стапка од заокружената основица (како на фактурата и во ДДВ-04),
+        // за основица + ДДВ = вкупно до денар/цент, без разлики од заокружување по ставка.
+        $byRate = [];
+        foreach ($this->items as $item) {
+            $net = $item->quantity * $item->unit_price * (1 - $item->discount / 100) * (1 - ($item->additional_discount ?? 0) / 100);
+            $rate = (string) (float) $item->tax_rate;
+            $byRate[$rate] = ($byRate[$rate] ?? 0) + $net;
+        }
+        $subtotal = 0.0;
+        $tax = 0.0;
+        foreach ($byRate as $rate => $net) {
+            $base = round($net, 2);
+            $subtotal += $base;
+            $tax += round($base * (float) $rate / 100, 2);
+        }
+        $this->subtotal = round($subtotal, 2);
+        $this->tax_amount = round($tax, 2);
+        $this->total = round($subtotal + $tax, 2);
 
         if ($this->currency === 'MKD') {
             $this->total = round($this->total);

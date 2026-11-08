@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Month { month: string; sales: number; net: number; commission: number; effective: number | null; balance: number }
 interface Props {
@@ -55,7 +56,7 @@ export default function CardsIndex({ year, opening, months, rate, suggested, bal
                     <CardContent className="space-y-2 text-sm">
                         <div className="flex justify-between"><span>{t('cards.balance_now')}</span><span className={cn('font-semibold', Math.abs(balance) > 1 && 'text-amber-700')}>{formatNumber(balance, 2)}</span></div>
                         <div className="flex items-end gap-2">
-                            <div><Label className="text-xs">{t('cards.adjust_date')}</Label><Input type="date" className="h-9 w-40" value={adjust.date} onChange={(e) => setAdjust({ ...adjust, date: e.target.value })} /></div>
+                            <div><Label className="text-xs">{t('cards.adjust_date')}</Label><DateInput className="h-9 w-40" value={adjust.date} onChange={(e) => setAdjust({ ...adjust, date: e.target.value })} /></div>
                             <div><Label className="text-xs">{t('cards.adjust_amount')}</Label><Input type="number" step="0.01" className="h-9 w-32" value={adjust.amount} onChange={(e) => setAdjust({ ...adjust, amount: e.target.value })} /></div>
                             <Button size="sm" variant="outline" disabled={!Number(adjust.amount)} onClick={() => router.post('/accounting/cards/adjust', adjust, { preserveScroll: true })}>{t('cards.adjust')}</Button>
                         </div>

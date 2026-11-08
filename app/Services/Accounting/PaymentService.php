@@ -127,7 +127,7 @@ class PaymentService
             ->where('date', '<=', $asOf)->groupBy('document_id')->selectRaw('document_id, SUM(amount) as paid')->pluck('paid', 'document_id');
 
         if ($side === 'customers') {
-            $docs = $user->invoices()->with('client:id,name,company')->where('status', '!=', 'cancelled')->where('issue_date', '<=', $asOf)
+            $docs = $user->invoices()->with('client:id,name,company')->whereNotIn('status', ['cancelled', 'draft'])->where('issue_date', '<=', $asOf)
                 ->when($partnerId, fn ($q) => $q->where('client_id', $partnerId))
                 ->get(['id', 'client_id', 'invoice_number', 'issue_date', 'due_date', 'total', 'currency'])
                 ->map(fn ($i) => [

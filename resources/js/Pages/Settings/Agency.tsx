@@ -29,7 +29,7 @@ export default function AgencyPage({ agency }: AgencyPageProps) {
         address: agency?.address || '',
         city: agency?.city || '',
         postal_code: agency?.postal_code || '',
-        country: agency?.country || '',
+        country: agency?.country || 'Северна Македонија',
         phone: agency?.phone || '',
         email: agency?.email || '',
         website: agency?.website || '',
@@ -163,6 +163,7 @@ export default function AgencyPage({ agency }: AgencyPageProps) {
                                         value={data.country}
                                         onChange={(e) => setData('country', e.target.value)}
                                         className="mt-1"
+                                        error={errors.country}
                                     />
                                 </div>
                             </div>
@@ -186,6 +187,7 @@ export default function AgencyPage({ agency }: AgencyPageProps) {
                                         value={data.email}
                                         onChange={(e) => setData('email', e.target.value)}
                                         className="mt-1"
+                                        error={errors.email}
                                     />
                                 </div>
                             </div>
@@ -210,6 +212,9 @@ export default function AgencyPage({ agency }: AgencyPageProps) {
                                         value={data.tax_number}
                                         onChange={(e) => setData('tax_number', e.target.value)}
                                         className="mt-1"
+                                        inputMode="numeric"
+                                        placeholder="МК4030012345678"
+                                        error={errors.tax_number}
                                     />
                                 </div>
                                 <div>
@@ -219,6 +224,9 @@ export default function AgencyPage({ agency }: AgencyPageProps) {
                                         value={data.registration_number}
                                         onChange={(e) => setData('registration_number', e.target.value)}
                                         className="mt-1"
+                                        inputMode="numeric"
+                                        placeholder="7123456"
+                                        error={errors.registration_number}
                                     />
                                 </div>
                             </div>

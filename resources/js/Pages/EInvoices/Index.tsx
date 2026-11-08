@@ -13,6 +13,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber, formatDateTime } from '@/lib/utils';
 import { AlertTriangle, Download, FileCode2, FileJson, FileText, MoreHorizontal, QrCode, RefreshCw, Send, Settings } from 'lucide-react';
 import type { PaginatedData } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Row {
     id: number; invoice_number: string; issue_date: string; total: number; currency: string;
@@ -161,8 +162,8 @@ export default function EInvoicesIndex({ invoices, tab, counts, filters, ujp, in
                 <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-3 space-y-0">
                     <CardTitle>{t('efaktura.incoming_title')}</CardTitle>
                     <div className="flex flex-wrap items-end gap-2">
-                        <Input type="date" className="h-8 w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
-                        <Input type="date" className="h-8 w-40" value={to} onChange={(e) => setTo(e.target.value)} />
+                        <DateInput className="h-8 w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
+                        <DateInput className="h-8 w-40" value={to} onChange={(e) => setTo(e.target.value)} />
                         <Button size="sm" disabled={!ujp.ready} onClick={() => router.post('/e-invoices/incoming', { from, to }, { preserveScroll: true })}>
                             <Download className="mr-1.5 h-4 w-4" />{t('efaktura.import_incoming')}
                         </Button>

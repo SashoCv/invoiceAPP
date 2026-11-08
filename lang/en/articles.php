@@ -78,4 +78,6 @@ return [
     'sku_hint' => 'When it matches the Shopify SKU, auto-match (Settings → Shopify) finds the article.',
     'section_price' => 'Price and VAT',
     'section_price_desc' => 'Selling price per unit, excluding VAT.',
+    'unit_other' => 'Other unit…',
+    'unit_other_placeholder' => 'Enter a unit, e.g. roll',
 ];

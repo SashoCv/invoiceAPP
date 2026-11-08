@@ -85,6 +85,7 @@ export default function GoodsReceiptShow({ receipt, movements }: Props) {
                         { label: t('inventory.receipt_date'), value: formatDate(receipt.date) },
                         { label: t('inventory.receipt_type'), value: t(`inventory.receipt_type_${type}`) },
                         { label: t('inventory.supplier'), value: receipt.supplier ? <Link href={`/clients/${receipt.supplier.id}?side=suppliers`} className="text-blue-600 hover:text-blue-700">{supplier}</Link> : null },
+                        { label: t('inventory.supplier_document'), value: (receipt as { supplier_document?: string | null }).supplier_document ?? null },
                         { label: t('inventory.incoming_invoice'), value: receipt.incoming_invoice?.invoice_number ?? null },
                         { label: t('inventory.return_invoice'), value: receipt.invoice ? <Link href={`/invoices/${receipt.invoice.id}`} className="text-blue-600 hover:text-blue-700">{receipt.invoice.invoice_number}</Link> : null },
                         { label: t('inventory.receipt_notes'), value: receipt.notes, wide: true },

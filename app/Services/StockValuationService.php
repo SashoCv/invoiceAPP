@@ -286,7 +286,7 @@ class StockValuationService
             ->leftJoin('clients as c', 'c.id', '=', 'i.client_id')
             ->where('i.user_id', $userId)
             ->whereNull('i.deleted_at')
-            ->where('i.status', '!=', 'cancelled')
+            ->whereNotIn('i.status', ['cancelled', 'draft'])
             ->whereNotIn('i.document_type', ['advance', 'debit_note'])
             ->where(fn ($q) => $q->whereNotNull('ii.article_id')->orWhereNotNull('ii.bundle_id'))
             ->orderBy('i.issue_date')->orderBy('i.id')->orderBy('ii.id')
@@ -573,6 +573,9 @@ class StockValuationService
                 $rate = $this->isPayer($userId, $e['date']) ? (float) ($this->articleInfo[$userId][$a]->tax_rate ?? 0) : 0.0;
                 $e['sales_no_tax'] = $cost;
                 $e['sales_tax'] = round($cost * $rate / 100, 2);
+                // Стапката мора да оди со настанот: ДДВ-04 и книжењето ја читаат од тука
+                // (порано остануваше 0, па ДДВ на бесплатниот промет беше секогаш 0 — STK-01)
+                $e['tax_rate'] = $rate;
             }
 
             $e['leveling'] = in_array($e['doc_type'], self::LEVELED_TYPES, true)

@@ -158,4 +158,13 @@ return [
     'search_partner' => 'Name, tax number or email…',
     'never_invoiced' => '—',
     'archived_link' => 'Archived',
+    'company_required' => 'Enter the company name.',
+    'full_name' => 'Full name',
+    'quick_title' => 'New customer',
+    'quick_title_supplier' => 'New supplier',
+    'quick_desc' => 'Basic details; you can complete the rest later on the partner card.',
+    'quick_foreign' => 'Foreign partner (export / services abroad)',
+    'quick_save' => 'Save and select',
+    'quick_new_customer' => 'New customer',
+    'quick_new_supplier' => 'New supplier',
 ];

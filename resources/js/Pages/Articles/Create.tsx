@@ -14,7 +14,7 @@ export default function CreateArticle() {
                     submitLabel={t('articles.save')}
                     action="/articles"
                     method="post"
-                    initial={{ name: '', type: 'product', sku: '', code: '', description: '', unit: 'kom', price: '', tax_rate: 18 }}
+                    initial={{ name: '', type: 'product', sku: '', code: '', description: '', unit: 'ком', price: '', tax_rate: 18 }}
                 />
         </AppLayout>
     );

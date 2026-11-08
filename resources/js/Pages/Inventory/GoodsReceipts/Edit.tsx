@@ -23,6 +23,7 @@ interface GoodsReceipt {
     invoice_id: number | null;
     dependent_costs: number | string;
     supplier_id?: number | null;
+    supplier_document?: string | null;
     incoming_invoice_id?: number | null;
 }
 
@@ -55,6 +56,7 @@ export default function EditGoodsReceipt({ receipt, articles, movements, invoice
                     invoice_id: receipt.invoice_id ? String(receipt.invoice_id) : '',
                     dependent_costs: Number(receipt.dependent_costs) > 0 ? String(receipt.dependent_costs) : '',
                     supplier_id: receipt.supplier_id ? String(receipt.supplier_id) : '',
+                    supplier_document: receipt.supplier_document ?? '',
                     incoming_invoice_id: receipt.incoming_invoice_id ? String(receipt.incoming_invoice_id) : '',
                 }}
                 initialLines={movements.map((m) => ({

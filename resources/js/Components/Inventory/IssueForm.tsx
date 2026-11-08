@@ -7,9 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import Panel from '@/Components/Dashboard/Panel';
 import DocumentHeader from '@/Components/Documents/DocumentHeader';
 import { useTranslation } from '@/hooks/use-translation';
-import { cn, formatNumber, sanitizeIntegerInput } from '@/lib/utils';
+import { cn, formatNumber, sanitizeDecimalInput } from '@/lib/utils';
 import { Plus, Trash2 } from 'lucide-react';
 import type { ArticleOption } from '@/Components/Inventory/ReceiptForm';
+import { DateInput } from '@/Components/ui/date-input';
 
 export interface IssueLine {
     article_id: string;
@@ -48,7 +49,7 @@ export default function IssueForm({ title, subtitle, backHref, backLabel, submit
     const err = errors as Record<string, string | undefined>;
 
     const update = (index: number, field: keyof IssueLine, value: string) => {
-        if (field === 'quantity') value = sanitizeIntegerInput(value);
+        if (field === 'quantity') value = sanitizeDecimalInput(value);
         const next = [...lines];
         next[index] = { ...next[index], [field]: value };
         setLines(next);
@@ -64,7 +65,7 @@ export default function IssueForm({ title, subtitle, backHref, backLabel, submit
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        const items = lines.filter((l) => l.article_id && l.quantity).map((l) => ({ article_id: Number(l.article_id), quantity: parseInt(l.quantity, 10) }));
+        const items = lines.filter((l) => l.article_id && l.quantity).map((l) => ({ article_id: Number(l.article_id), quantity: parseFloat(l.quantity) }));
         if (items.length === 0) {
             setError('items' as never, t('inventory.issue_items_required'));
             return;
@@ -89,7 +90,7 @@ export default function IssueForm({ title, subtitle, backHref, backLabel, submit
                 <div className="grid grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-2 lg:grid-cols-4">
                     <div>
                         <Label htmlFor="date" className="text-sm text-gray-700">{t('inventory.receipt_date')}<span className="ml-0.5 text-red-500">*</span></Label>
-                        <Input id="date" type="date" value={data.date} onChange={(e) => setData('date', e.target.value)} className="mt-1.5" error={err.date} />
+                        <DateInput id="date"  value={data.date} onChange={(e) => setData('date', e.target.value)} className="mt-1.5" error={err.date} />
                     </div>
                     <div className="lg:col-span-2">
                         <Label className="text-sm text-gray-700">{t('inventory.issue_client')}</Label>
@@ -145,7 +146,7 @@ export default function IssueForm({ title, subtitle, backHref, backLabel, submit
                                     </div>
                                     <div>
                                         <span className="mb-1 block text-xs text-gray-500 md:hidden">{t('inventory.quantity')}</span>
-                                        <Input type="number" step="1" min="1" inputMode="numeric" value={l.quantity} onChange={(e) => update(i, 'quantity', e.target.value)} placeholder="0" className="text-right tabular-nums" error={err[`items.${i}.quantity`]} />
+                                        <Input type="text" inputMode="decimal" value={l.quantity} onChange={(e) => update(i, 'quantity', e.target.value)} placeholder="0" className="text-right tabular-nums" error={err[`items.${i}.quantity`]} />
                                     </div>
                                     <div className="md:pt-2.5 md:text-right">
                                         <span className="block text-xs text-gray-500 md:hidden">{t('inventory.stock_after')}</span>

@@ -25,6 +25,7 @@ import DeleteConfirmDialog from '@/Components/DeleteConfirmDialog';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber, formatDate } from '@/lib/utils';
 import { Download, Plus, Pencil, Trash2, BookText } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface LedgerRow {
     type: 'carryover' | 'opening' | 'receipt' | 'surplus' | 'return' | 'issue' | 'shortage' | 'writeoff' | 'invoice' | 'shopify' | 'register' | 'leveling' | 'fiscal';
@@ -193,11 +194,11 @@ export default function TradeLedgerIndex({ rows, periodTotals, reports, costCent
                         <div className="flex flex-wrap items-end gap-3">
                             <div className="space-y-1">
                                 <Label className="text-xs text-gray-500">{t('ledger.date_from')}</Label>
-                                <Input type="date" value={dateFrom} max={dateTo} onChange={(e) => setDateFrom(e.target.value)} className="w-40 h-9" />
+                                <DateInput value={dateFrom} max={dateTo} onChange={(e) => setDateFrom(e.target.value)} className="w-40 h-9" />
                             </div>
                             <div className="space-y-1">
                                 <Label className="text-xs text-gray-500">{t('ledger.date_to')}</Label>
-                                <Input type="date" value={dateTo} min={dateFrom} onChange={(e) => setDateTo(e.target.value)} className="w-40 h-9" />
+                                <DateInput value={dateTo} min={dateFrom} onChange={(e) => setDateTo(e.target.value)} className="w-40 h-9" />
                             </div>
                             <Button size="sm" className="h-9" onClick={() => applyFilters(dateFrom, dateTo)}>
                                 {t('ledger.filter')}
@@ -366,7 +367,7 @@ export default function TradeLedgerIndex({ rows, periodTotals, reports, costCent
                         <div className="grid grid-cols-2 gap-3">
                             <div>
                                 <Label className="mb-1.5 block">{t('ledger.fiscal_date')}</Label>
-                                <Input type="date" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} />
+                                <DateInput value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} />
                                 {form.errors.date && <p className="text-sm text-red-600 mt-1">{form.errors.date}</p>}
                             </div>
                             <div>

@@ -17,6 +17,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber, formatDate } from '@/lib/utils';
 import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Boxes, CheckCircle2, ChevronDown, ChevronRight, Download, FileSpreadsheet, FileText, ShoppingCart, TrendingDown } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 type Tab = 'inputs' | 'outputs' | 'leveling' | 'stock';
 
@@ -231,11 +232,11 @@ export default function AccountingReportsIndex({ tab, report, typeOptions, filte
                         <div className="flex flex-wrap items-end gap-3">
                             <div className="space-y-1">
                                 <Label className="text-xs text-gray-500">{t('accounting.date_from')}</Label>
-                                <Input type="date" value={dateFrom} max={dateTo} onChange={(e) => setDateFrom(e.target.value)} className="w-40 h-9" />
+                                <DateInput value={dateFrom} max={dateTo} onChange={(e) => setDateFrom(e.target.value)} className="w-40 h-9" />
                             </div>
                             <div className="space-y-1">
                                 <Label className="text-xs text-gray-500">{t('accounting.date_to')}</Label>
-                                <Input type="date" value={dateTo} min={dateFrom} onChange={(e) => setDateTo(e.target.value)} className="w-40 h-9" />
+                                <DateInput value={dateTo} min={dateFrom} onChange={(e) => setDateTo(e.target.value)} className="w-40 h-9" />
                             </div>
                             {(tab === 'inputs' || tab === 'outputs') && (
                                 <div className="space-y-1">

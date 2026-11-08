@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 /**
  * Дневен финансиски извештај — дневна продажба на артикли.
  *  - ЕТ (на мало): продажби од Shopify
- *  - МЕГТ (на големо): продажби од фактури
+ *  - МЕТГ (на големо): продажби од фактури
  * Grouped per article over a date range; values from StockValuationService.
  */
 class DailyFinancialReportController extends Controller
@@ -46,7 +46,7 @@ class DailyFinancialReportController extends Controller
         $data = [
             'agency' => $request->user()->agency,
             'type' => $type,
-            'typeLabel' => $type === 'wholesale' ? 'МЕГТ — продажба на големо' : 'ЕТ — продажба на мало',
+            'typeLabel' => $type === 'wholesale' ? 'МЕТГ — продажба на големо' : 'ЕТ — продажба на мало',
             'dateFrom' => $from->format('d.m.Y'),
             'dateTo' => $to->format('d.m.Y'),
             'printedAt' => now()->format('d.m.Y H:i'),

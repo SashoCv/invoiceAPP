@@ -442,7 +442,7 @@ class AccountingReportController extends Controller
         if (!$type || $type === 'invoice') {
             $invoices = DB::table('invoices as i')->leftJoin('clients as c', 'c.id', '=', 'i.client_id')
                 ->leftJoin('client_branches as cb', 'cb.id', '=', 'i.branch_id')
-                ->where('i.user_id', $userId)->whereNull('i.deleted_at')->where('i.status', '!=', 'cancelled')
+                ->where('i.user_id', $userId)->whereNull('i.deleted_at')->whereNotIn('i.status', ['cancelled', 'draft'])
                 ->whereBetween('i.issue_date', [$from, $to])
                 ->get(['i.id', 'i.invoice_number', 'i.issue_date', 'i.total', 'c.company', 'c.name', 'cb.name as branch_name']);
             foreach ($invoices as $i) {

@@ -50,10 +50,10 @@ const DOC_TITLES: Record<string, string> = { advance: 'АВАНСНА ФАКТУ
 const docTitle = (doc: unknown, type: string): string => DOC_TITLES[(doc as { document_type?: string }).document_type ?? ''] ?? titles[type];
 
 const templateNames: Record<string, string> = {
-    classic: 'Classic Template',
-    modern: 'Modern Template',
-    minimal: 'Minimal Template',
-    formal: 'Formal Template',
+    classic: 'Класичен',
+    modern: 'Модерен',
+    minimal: 'Минималистички',
+    formal: 'Формален',
 };
 
 // Helper to check if document is an Offer
@@ -347,7 +347,7 @@ function ModernTemplate({ document, type, agency, bankAccount }: Omit<InvoicePre
                         <div className="font-bold text-gray-900">{formatDate(document.issue_date)}</div>
                         {getDueDate() && (
                             <div className="text-sm text-gray-500 mt-1">
-                                {type === 'invoice' ? 'Доспева' : 'Важи до'}: {formatDate(getDueDate())}
+                                {L(type === 'invoice' ? 'Доспева' : 'Важи до')}: {formatDate(getDueDate())}
                             </div>
                         )}
                     </div>
@@ -548,7 +548,7 @@ function MinimalTemplate({ document, type, agency, bankAccount }: Omit<InvoicePr
                     <div className="text-sm text-gray-600 space-y-2">
                         <div>{L('Датум:')} <span className="text-gray-900">{formatDate(document.issue_date)}</span></div>
                         {getDueDate() && (
-                            <div>{type === 'invoice' ? 'Доспева' : 'Важи до'}: <span className="text-gray-900">{formatDate(getDueDate())}</span></div>
+                            <div>{L(type === 'invoice' ? 'Доспева' : 'Важи до')}: <span className="text-gray-900">{formatDate(getDueDate())}</span></div>
                         )}
                     </div>
                 </div>

@@ -23,7 +23,7 @@ class ProformaInvoiceItem extends Model
     ];
 
     protected $casts = [
-        'quantity' => 'integer',
+        'quantity' => 'float',
         'unit_price' => 'decimal:2',
         'tax_rate' => 'decimal:2',
         'discount' => 'decimal:2',

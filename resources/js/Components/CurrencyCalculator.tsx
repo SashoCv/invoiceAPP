@@ -19,6 +19,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber } from '@/lib/utils';
 import { ArrowRightLeft, Calculator } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface CurrencyCalculatorProps {
     open: boolean;
@@ -144,12 +145,11 @@ export default function CurrencyCalculator({ open, onOpenChange }: CurrencyCalcu
                     {/* Date */}
                     <div>
                         <Label>{t('navigation.calc_date')}</Label>
-                        <Input
-                            type="date"
+                        <DateInput
                             value={date}
                             onChange={(e) => { setDate(e.target.value); setResult(null); }}
                             className="mt-1"
-                        />
+                       />
                     </div>
 
                     {/* Convert Button */}

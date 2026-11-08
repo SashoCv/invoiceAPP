@@ -14,6 +14,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { FileText, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import Employees, { type Employee, type Run, type Rates } from './Employees';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Person { id: number; name: string; embg: string | null; bank_account: string | null }
 interface IncomeType { code: string; group_code: string; group_name: string; name: string; tax_rate: number; normalized_costs: number }
@@ -164,7 +165,7 @@ export default function PayrollIndex({ tab, contracts, calculations, people, inc
                                 <div className="text-sm text-gray-600">{t('payroll.selected', { count: String(selected.length) })}</div>
                                 <div>
                                     <Label>{t('payroll.payment_date')}</Label>
-                                    <Input type="date" className="mt-1 w-44" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />
+                                    <DateInput className="mt-1 w-44" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />
                                 </div>
                                 <Button
                                     disabled={selected.length === 0}
@@ -312,15 +313,15 @@ export default function PayrollIndex({ tab, contracts, calculations, people, inc
                             </div>
                             <div>
                                 <Label>{t('payroll.date')}</Label>
-                                <Input type="date" className="mt-1" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} error={form.errors.date} />
+                                <DateInput className="mt-1" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} error={form.errors.date} />
                             </div>
                             <div>
                                 <Label>{t('payroll.period_from')}</Label>
-                                <Input type="date" className="mt-1" value={form.data.period_from} onChange={(e) => form.setData('period_from', e.target.value)} />
+                                <DateInput className="mt-1" value={form.data.period_from} onChange={(e) => form.setData('period_from', e.target.value)} />
                             </div>
                             <div>
                                 <Label>{t('payroll.period_to')}</Label>
-                                <Input type="date" className="mt-1" value={form.data.period_to} onChange={(e) => form.setData('period_to', e.target.value)} error={form.errors.period_to} />
+                                <DateInput className="mt-1" value={form.data.period_to} onChange={(e) => form.setData('period_to', e.target.value)} error={form.errors.period_to} />
                             </div>
                         </div>
                         <div>

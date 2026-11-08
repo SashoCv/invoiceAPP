@@ -30,6 +30,12 @@ class YearEndService
 {
     public const PROFIT_TAX = 10;
 
+    /** ЗДД: до овој вкупен приход трговското друштво е ослободено од данок на добивка */
+    public const DB_VP_EXEMPT_LIMIT = 3_000_000;
+
+    /** ЗДД: до овој вкупен приход може да се избере 1% данок на вкупен приход */
+    public const DB_VP_OPTIONAL_LIMIT = 6_000_000;
+
     /** Непризнаени расходи за ДБ (Закон за данокот на добивка, чл. 9) — сметка за предлог износ и процент */
     public const ADJUSTMENTS = [
         'representation' => ['account' => '444', 'share' => 0.9],  // 90% од трошоците за репрезентација
@@ -224,10 +230,29 @@ class YearEndService
         $base = max(0, round($is['profit'] + $nonDeductible, 2));
         $tax = round($base * self::PROFIT_TAX / 100, 2);
 
-        // ДБ-ВП: данок на вкупен приход 1% — задолжително до 3.000.000 ден. приход, по избор до 6.000.000
-        // (само за трговски друштва; трговец поединец поднесува ДЛД-ДБ)
+        // Закон за данокот на добивка, чл. 39–40 (199/23): трговско друштво со вкупен приход
+        //  - до 3.000.000 ден. е ОСЛОБОДЕНО од данок на добивка (поднесува ДБ-ВП, данок 0);
+        //  - од 3.000.000 до 6.000.000 ден. може да избере 1% на вкупниот приход (ДБ-ВП) наместо 10% (ДБ);
+        //  - над 6.000.000 ден. плаќа ДБ.
+        // Трговец поединец поднесува ДЛД-ДБ. Исклучените дејности (банки, осигурување, игри на среќа…)
+        // и тригодишната обврска за избраниот режим ги проверува сметководителот.
         $revenue = $is['income'];
         $soleTrader = (bool) $user->agency?->isSoleTrader();
+        $exempt = !$soleTrader && $revenue <= self::DB_VP_EXEMPT_LIMIT;
+        $eligible = !$soleTrader && $revenue > self::DB_VP_EXEMPT_LIMIT && $revenue <= self::DB_VP_OPTIONAL_LIMIT;
+
+        $regime = match (true) {
+            $soleTrader => 'dld',
+            $exempt => 'exempt',
+            $eligible && ($tb->regime ?? 'db') === 'db_vp' => 'db_vp',
+            default => 'db',
+        };
+        $dbVpTax = $eligible ? round($revenue * 0.01, 2) : 0.0;
+        $effectiveTax = match ($regime) {
+            'exempt' => 0.0,
+            'db_vp' => $dbVpTax,
+            default => $tax,
+        };
 
         return [
             'sole_trader' => $soleTrader,
@@ -236,12 +261,15 @@ class YearEndService
             'non_deductible' => round($nonDeductible, 2),
             'base' => $base,
             'tax' => $tax,
+            // Данокот што навистина се плаќа според режимот
+            'effective_tax' => $effectiveTax,
             'advances_paid' => (float) $tb->advances_paid,
-            'payable' => round($tax - (float) $tb->advances_paid, 2),
-            'monthly_advance_next_year' => round($tax / 12, 2),
+            'payable' => round($effectiveTax - (float) $tb->advances_paid, 2),
+            // Аконтации следната година се плаќаат само по ДБ (10%)
+            'monthly_advance_next_year' => $regime === 'db' || $regime === 'dld' ? round($tax / 12, 2) : 0,
             'revenue' => $revenue,
-            'db_vp' => ['eligible' => !$soleTrader && $revenue <= 6_000_000, 'mandatory' => !$soleTrader && $revenue <= 3_000_000, 'tax' => round($revenue * 0.01, 2)],
-            'regime' => $soleTrader ? 'dld' : ($tb->regime ?? 'db'),
+            'db_vp' => ['exempt' => $exempt, 'eligible' => $eligible, 'tax' => $dbVpTax],
+            'regime' => $regime,
             'owner_withdrawals' => $soleTrader ? round((float) ($b['a' . $this->ownerAccount($user)] ?? 0), 2) : 0,
             'status' => $tb->status ?? 'draft',
         ];
@@ -279,7 +307,11 @@ class YearEndService
                 $result -= $saldo; // приходите (побарувачко салдо) го зголемуваат резултатот
             }
             $result = round($result, 2);
-            $profitTax = $tax['regime'] === 'db_vp' ? $tax['db_vp']['tax'] : ($result > 0 || $tax['base'] > 0 ? $tax['tax'] : 0);
+            $profitTax = match ($tax['regime']) {
+                'exempt' => 0.0,
+                'db_vp' => $tax['db_vp']['tax'],
+                default => $result > 0 || $tax['base'] > 0 ? $tax['tax'] : 0,
+            };
             if ($result >= 0) {
                 $lines[] = ['800', 0, $result];                          // Добивка пред оданочување
                 $lines[] = ['800', $result, 0];

@@ -29,6 +29,7 @@ import {
     SelectValue,
 } from '@/Components/ui/select';
 import { useTranslation } from '@/hooks/use-translation';
+import { DateInput } from '@/Components/ui/date-input';
 import {
     CheckCircle,
     XCircle,
@@ -457,23 +458,21 @@ export default function Shopify({ connection, mappings, unmappedPending, article
                         <div className="grid grid-cols-2 gap-4">
                             <div>
                                 <Label htmlFor="sync_date_from">{t('shopify.date_from')}</Label>
-                                <Input
+                                <DateInput
                                     id="sync_date_from"
-                                    type="date"
                                     value={syncDateFrom}
                                     onChange={(e) => setSyncDateFrom(e.target.value)}
                                     className="mt-1"
-                                />
+                               />
                             </div>
                             <div>
                                 <Label htmlFor="sync_date_to">{t('shopify.date_to')}</Label>
-                                <Input
+                                <DateInput
                                     id="sync_date_to"
-                                    type="date"
                                     value={syncDateTo}
                                     onChange={(e) => setSyncDateTo(e.target.value)}
                                     className="mt-1"
-                                />
+                               />
                             </div>
                         </div>
                     </div>

@@ -76,7 +76,7 @@
         @foreach($items as $item)
         <tr>
             <td>{{ $item->code ? '[' . $item->code . '] ' : '' }}{{ $item->description }}</td>
-            <td class="right">{{ number_format($item->quantity, 2, ',', ' ') }}</td>
+            <td class="right">{{ doc_qty($item) }}</td>
             <td class="right">{{ number_format($item->unit_price, 2, ',', ' ') }}</td>
             @php $effDiscount = 1 - (1 - $item->discount / 100) * (1 - ($item->additional_discount ?? 0) / 100); @endphp
             <td class="right">{{ number_format($item->discount, 0) }}%</td>
@@ -129,6 +129,7 @@
 @endif
 
 {{-- Notes --}}
+@include('pdf.partials.legal')
 @include('pdf.partials.foreign')
     @include('pdf.partials.efaktura')
 @if($notes)

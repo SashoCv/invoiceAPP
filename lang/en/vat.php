@@ -34,6 +34,7 @@ return [
     'meter_of' => 'of :amount MKD',
     'meter_hint' => 'Total turnover from invoices, Shopify and fiscal reports by document date. Above 2,000,000 MKD VAT registration is mandatory.',
     'meter_previous' => 'Turnover :year: :amount MKD',
+    'meter_unbilled' => '+ :amount MKD of statement receipts without an invoice (:count) — not in the threshold until invoiced. With them turnover would be :total MKD.',
     'meter_warning' => 'Turnover is approaching the threshold. Get ready to register for VAT.',
     'crossed_title' => 'Turnover exceeded the 2,000,000 MKD threshold on :date',
     'crossed_document' => 'Document that crossed it: :document (cumulative :amount MKD)',

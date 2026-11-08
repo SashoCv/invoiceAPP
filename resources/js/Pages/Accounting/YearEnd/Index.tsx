@@ -5,6 +5,7 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatNumber } from '@/lib/utils';
 import { CheckCircle2, Circle, FileSpreadsheet, FileText } from 'lucide-react';
@@ -13,7 +14,8 @@ interface Step { key: string; ok: boolean; count?: number; amount?: number; url:
 interface Tax {
     profit: number; adjustments: Record<string, { suggested: number; amount: number }>; non_deductible: number; base: number; tax: number;
     advances_paid: number; payable: number; monthly_advance_next_year: number; revenue: number;
-    db_vp: { eligible: boolean; mandatory: boolean; tax: number }; regime: 'db' | 'db_vp' | 'dld'; sole_trader: boolean; owner_withdrawals: number;
+    db_vp: { exempt: boolean; eligible: boolean; tax: number }; regime: 'db' | 'db_vp' | 'dld' | 'exempt'; sole_trader: boolean; owner_withdrawals: number;
+    effective_tax: number;
 }
 interface Props {
     year: number;
@@ -30,7 +32,14 @@ export default function YearEndIndex({ year, checklist, fx, tax }: Props) {
     const [advances, setAdvances] = useState(String(tax.advances_paid || ''));
     const [regime, setRegime] = useState(tax.regime);
     const closed = checklist.find((s) => s.key === 'closing')?.ok;
-    const finalTax = regime === 'db_vp' ? tax.db_vp.tax : tax.tax;
+    const finalTax = regime === 'exempt' ? 0 : regime === 'db_vp' ? tax.db_vp.tax : tax.tax;
+    // Годината се затвора по 31.12 и откако се завршени чекорите (без „затворање“ и „заклучување“)
+    const now = new Date();
+    const yearEnded = now.getFullYear() > year;
+    const openSteps = checklist.filter((s) => !s.ok && s.key !== 'closing' && s.key !== 'lock');
+    const [confirmClose, setConfirmClose] = useState<null | { lock: boolean }>(null);
+    const doClose = (lock: boolean, force: boolean) =>
+        router.post('/accounting/year-end/close', { year, lock, force }, { preserveScroll: true, onFinish: () => setConfirmClose(null) });
 
     return (
         <AppLayout>
@@ -68,9 +77,12 @@ export default function YearEndIndex({ year, checklist, fx, tax }: Props) {
                             {closed ? (
                                 <Button variant="outline" onClick={() => router.post('/accounting/year-end/reopen', { year }, { preserveScroll: true })}>{t('yearend.reopen')}</Button>
                             ) : (
-                                <div className="flex gap-2">
-                                    <Button onClick={() => router.post('/accounting/year-end/close', { year }, { preserveScroll: true })}>{t('yearend.close')}</Button>
-                                    <Button variant="outline" onClick={() => router.post('/accounting/year-end/close', { year, lock: true }, { preserveScroll: true })}>{t('yearend.close_lock')}</Button>
+                                <div className="space-y-2">
+                                    <div className="flex flex-wrap gap-2">
+                                        <Button disabled={!yearEnded} onClick={() => setConfirmClose({ lock: false })}>{t('yearend.close')}</Button>
+                                        <Button variant="outline" disabled={!yearEnded} onClick={() => setConfirmClose({ lock: true })}>{t('yearend.close_lock')}</Button>
+                                    </div>
+                                    {!yearEnded && <p className="text-xs text-amber-700">{t('yearend.close_too_early', { year })}</p>}
                                 </div>
                             )}
                         </div>
@@ -90,7 +102,16 @@ export default function YearEndIndex({ year, checklist, fx, tax }: Props) {
                                 </div>
                             ))}
                             <div className="flex justify-between border-t pt-2"><span>{t('yearend.tax_base')}</span><span>{formatNumber(tax.base, 0)}</span></div>
-                            <div className="flex justify-between"><span>{tax.sole_trader ? t('yearend.profit_tax_dld') : t('yearend.profit_tax')}</span><span>{formatNumber(tax.tax, 0)}</span></div>
+                            <div className="flex justify-between">
+                                <span>{tax.sole_trader ? t('yearend.profit_tax_dld') : t('yearend.profit_tax')}</span>
+                                <span className={cn(regime !== 'db' && regime !== 'dld' && 'text-gray-400 line-through')}>{formatNumber(tax.tax, 0)}</span>
+                            </div>
+                            {regime !== 'db' && regime !== 'dld' && (
+                                <div className="flex justify-between font-medium">
+                                    <span>{t(`yearend.regime_${regime}`)}</span>
+                                    <span>{formatNumber(finalTax, 0)}</span>
+                                </div>
+                            )}
                             <div className="flex items-center justify-between gap-2">
                                 <span>{t('yearend.advances_paid')}</span>
                                 <Input type="number" min="0" className="h-7 w-28 text-right" value={advances} onChange={(e) => setAdvances(e.target.value)} />
@@ -102,19 +123,31 @@ export default function YearEndIndex({ year, checklist, fx, tax }: Props) {
                             ) : (
                                 <div>
                                     <Label className="text-xs">{t('yearend.regime')}</Label>
-                                    <div className="mt-1 flex gap-1">
-                                        {(['db', 'db_vp'] as const).map((r) => (
-                                            <Button key={r} size="sm" variant={regime === r ? 'default' : 'outline'} disabled={r === 'db_vp' && !tax.db_vp.eligible} onClick={() => setRegime(r)}>{t(`yearend.regime_${r}`)}</Button>
-                                        ))}
-                                    </div>
-                                    <p className="mt-1 text-[11px] text-gray-500">{t('yearend.db_vp_hint', { revenue: formatNumber(tax.revenue, 0), tax: formatNumber(tax.db_vp.tax, 0) })}</p>
+                                    {tax.db_vp.exempt ? (
+                                        <p className="mt-1 rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                                            {t('yearend.exempt_hint', { revenue: formatNumber(tax.revenue, 0) })}
+                                        </p>
+                                    ) : (
+                                        <>
+                                            <div className="mt-1 flex gap-1">
+                                                {(['db', 'db_vp'] as const).map((r) => (
+                                                    <Button key={r} size="sm" variant={regime === r ? 'default' : 'outline'} disabled={r === 'db_vp' && !tax.db_vp.eligible} onClick={() => setRegime(r)}>{t(`yearend.regime_${r}`)}</Button>
+                                                ))}
+                                            </div>
+                                            <p className="mt-1 text-[11px] text-gray-500">
+                                                {tax.db_vp.eligible
+                                                    ? t('yearend.db_vp_hint', { revenue: formatNumber(tax.revenue, 0), tax: formatNumber(tax.db_vp.tax, 0) })
+                                                    : t('yearend.db_only_hint', { revenue: formatNumber(tax.revenue, 0) })}
+                                            </p>
+                                        </>
+                                    )}
                                 </div>
                             )}
                             <div className="flex justify-between border-t pt-2 font-semibold">
                                 <span>{finalTax - tax.advances_paid >= 0 ? t('yearend.tax_payable') : t('yearend.tax_overpaid')}</span>
                                 <span>{formatNumber(Math.abs(finalTax - tax.advances_paid), 0)}</span>
                             </div>
-                            {regime !== 'db_vp' && <p className="text-xs text-gray-500">{t('yearend.advance_next', { amount: formatNumber(tax.monthly_advance_next_year, 0) })}</p>}
+                            {(regime === 'db' || regime === 'dld') && <p className="text-xs text-gray-500">{t('yearend.advance_next', { amount: formatNumber(tax.monthly_advance_next_year, 0) })}</p>}
                             <Button size="sm" variant="outline" onClick={() => router.post('/accounting/year-end/tax', { year, adjustments: adj, advances_paid: advances || 0, regime }, { preserveScroll: true })}>{t('vat04.save')}</Button>
                         </CardContent>
                     </Card>
@@ -138,6 +171,28 @@ export default function YearEndIndex({ year, checklist, fx, tax }: Props) {
                     </Card>
                 </div>
             </div>
+            <Dialog open={!!confirmClose} onOpenChange={(o) => !o && setConfirmClose(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{confirmClose?.lock ? t('yearend.close_lock') : t('yearend.close')} {year}</DialogTitle>
+                        <DialogDescription>{t('yearend.close_confirm_desc')}</DialogDescription>
+                    </DialogHeader>
+                    {openSteps.length > 0 && (
+                        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                            <p className="font-medium">{t('yearend.close_open_steps')}</p>
+                            <ul className="mt-1 list-disc pl-5">
+                                {openSteps.map((s) => <li key={s.key}>{t(`yearend.step_${s.key}`)}</li>)}
+                            </ul>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setConfirmClose(null)}>{t('general.cancel')}</Button>
+                        <Button variant={openSteps.length ? 'destructive' : 'default'} onClick={() => doClose(!!confirmClose?.lock, openSteps.length > 0)}>
+                            {openSteps.length ? t('yearend.close_anyway') : t('yearend.close')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }

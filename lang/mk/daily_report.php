@@ -5,7 +5,7 @@ return [
     'subtitle' => 'Дневна продажба на артикли',
 
     'retail' => 'ЕТ — на мало',
-    'wholesale' => 'МЕГТ — на големо',
+    'wholesale' => 'МЕТГ — на големо',
     'retail_hint' => 'Продажби од Shopify',
     'wholesale_hint' => 'Продажби од фактури',
 

@@ -13,6 +13,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { History, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import type { PaginatedData } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Line { id: number; account_code: string; debit: number; credit: number; description: string | null; partner: { name: string; company: string | null } | null }
 interface Entry { id: number; number: number; date: string; kind: string; doc_type: string | null; description: string; lines: Line[] }
@@ -113,7 +114,7 @@ export default function Journal({ entries, filters, accountNames, partners }: Pr
                     <DialogHeader><DialogTitle>{t('books.opening_import')}</DialogTitle></DialogHeader>
                     <p className="text-sm text-gray-500">{t('books.opening_hint')}</p>
                     <div className="grid grid-cols-2 gap-3">
-                        <div><Label>{t('books.date')}</Label><Input type="date" className="mt-1" value={opening.data.date} onChange={(e) => opening.setData('date', e.target.value)} /></div>
+                        <div><Label>{t('books.date')}</Label><DateInput className="mt-1" value={opening.data.date} onChange={(e) => opening.setData('date', e.target.value)} /></div>
                         <div><Label>{t('books.file')}</Label><Input type="file" accept=".csv,.txt" className="mt-1" onChange={(e) => opening.setData('file', e.target.files?.[0] ?? null)} /></div>
                     </div>
                     <DialogFooter>
@@ -130,7 +131,7 @@ export default function Journal({ entries, filters, accountNames, partners }: Pr
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                             <div>
                                 <Label>{t('books.date')}</Label>
-                                <Input type="date" className="mt-1" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} error={form.errors.date} />
+                                <DateInput className="mt-1" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} error={form.errors.date} />
                             </div>
                             <div className="sm:col-span-2">
                                 <Label>{t('books.description')}</Label>

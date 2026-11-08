@@ -45,6 +45,8 @@ class RegisteredUserController extends Controller
             'email' => $request->email,
             'phone' => $request->phone,
             'password' => Hash::make($request->password),
+            // Секој нов профил добива пробен период; без ова корисникот веднаш е заклучен.
+            'trial_ends_at' => now()->addDays(User::TRIAL_DAYS),
         ]);
 
         event(new Registered($user));

@@ -2,13 +2,13 @@ import { useState, useMemo } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import StatCard from '@/Components/StatCard';
 import Panel from '@/Components/Dashboard/Panel';
 import MonthlyBars, { BarLegend } from '@/Components/Dashboard/MonthlyBars';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatNumber } from '@/lib/utils';
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Package } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface ArticleData {
     name: string;
@@ -155,9 +155,9 @@ export default function Profitability({
                     <div className="flex flex-wrap items-center gap-2">
                         <div className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1">
                             <span className="text-xs text-gray-500">{t('profitability.from')}</span>
-                            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
+                            <DateInput value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
                             <span className="text-xs text-gray-500">{t('profitability.to')}</span>
-                            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
+                            <DateInput value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-7 w-[132px] border-0 px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0" />
                         </div>
                         <Button size="sm" className="h-9" onClick={applyFilter}>{t('profitability.apply')}</Button>
                     </div>

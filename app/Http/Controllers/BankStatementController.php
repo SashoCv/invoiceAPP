@@ -122,7 +122,7 @@ class BankStatementController extends Controller implements HasMiddleware
 
         $account = $this->resolveAccount($user, $request->input('bank_account_id'), $parsed['account'] ?? null);
         $transactions = array_map(fn ($t) => $t + [
-            'duplicate' => StatementImporter::exists($user, $account, StatementImporter::externalId($account, $t)),
+            'duplicate' => StatementImporter::exists($user, $account, StatementImporter::externalId($account, $t), $t),
         ], $parsed['transactions']);
         Cache::put($this->parsedKey($user->id, $token), $parsed, now()->addHour());
 
@@ -179,6 +179,10 @@ class BankStatementController extends Controller implements HasMiddleware
         $account = $this->resolveAccount($user, $validated['bank_account_id'] ?? null, $parsed['account'] ?? null);
         $source = ($parsed['format'] ?? null) === 'ai' ? 'ai' : 'file';
         $r = $importer->import($user, $account, $parsed, $source, $upload['name']);
+        // Договорите на дело веќе внесени пред изводот → е-ПДД пресметката се прави сама
+        if ($user->hasAccounting() && !empty($r['statement'])) {
+            app(\App\Services\Payroll\StatementPdd::class)->run($user, $r['statement']);
+        }
 
         Storage::disk('local')->delete($upload['path']);
         Cache::forget($this->uploadKey($user->id, $validated['token']));
@@ -219,6 +223,22 @@ class BankStatementController extends Controller implements HasMiddleware
         $this->own($request, $bankStatement);
         $bankStatement->load(['bankAccount:id,bank_name,account_number,currency']);
 
+        $suggestions = $request->user()->hasAccounting()
+            ? app(\App\Services\Payroll\ContractSuggestions::class)->forStatement($request->user(), $bankStatement) : [];
+        // Исплата по е-ПДД ↔ данокот до Трезор за истото лице: двете ставки се знаат дека се платени
+        $pairs = [];
+        foreach ($suggestions as $g) {
+            foreach ($g['people'] as $p) {
+                $info = ['tax' => $p['tax_paid'], 'net' => $p['net'], 'name' => $p['name'], 'contract' => (bool) $p['contract_id']];
+                if ($p['tax_transaction_id'] || $p['contract_id']) {
+                    $pairs[$p['transaction_id']] = $info;
+                }
+                if ($p['tax_transaction_id']) {
+                    $pairs[$p['tax_transaction_id']] = $info;
+                }
+            }
+        }
+
         $transactions = $bankStatement->transactions()->with(['client:id,name,company', 'allocations.document'])->orderBy('date')->orderBy('id')->get()
             ->map(fn (BankTransaction $t) => [
                 'id' => $t->id,
@@ -235,6 +255,9 @@ class BankStatementController extends Controller implements HasMiddleware
                 'category' => $t->category,
                 'suggestion' => $t->match_suggestion,
                 'allocated' => round($t->allocations->sum('amount'), 2),
+                // Што недостасува (фактура, сметка, е-ПДД…) — null кога ставката е покриена
+                'check' => \App\Services\Bank\DocumentCheck::for($t, (float) $t->allocations->sum('amount'), $pairs[$t->id] ?? null),
+                'document' => $t->document_path ? ['name' => $t->document_name, 'url' => "/bank-transactions/{$t->id}/document"] : null,
                 'allocations' => $t->allocations->map(fn (PaymentAllocation $a) => [
                     'id' => $a->id,
                     'amount' => $a->amount,
@@ -251,6 +274,13 @@ class BankStatementController extends Controller implements HasMiddleware
             'transactions' => $transactions,
             'partners' => $request->user()->clients()->orderBy('company')->orderBy('name')->get(['id', 'name', 'company', 'partner_type'])
                 ->map(fn ($c) => ['id' => $c->id, 'name' => $c->company ?: $c->name, 'type' => $c->partner_type]),
+            // Исплати по договор на дело (ист 22-цифрен број на е-ПДД) без пресметка во програмата
+            // Во картичката само лицата за кои уште нема договор
+            'contractSuggestions' => collect($suggestions)
+                ->map(fn ($g) => ['people' => array_values(array_filter($g['people'], fn ($p) => !$p['contract_id']))] + $g)
+                ->filter(fn ($g) => $g['people'] !== [])->values()->all(),
+            'incomeTypes' => $request->user()->hasAccounting()
+                ? \App\Models\IncomeType::orderBy('code')->get(['code', 'name', 'tax_rate', 'normalized_costs'])->unique('code')->values() : [],
         ]);
     }
 
@@ -260,7 +290,10 @@ class BankStatementController extends Controller implements HasMiddleware
         $this->own($request, $transaction);
         $partnerId = (int) $request->get('partner_id', $transaction->client_id);
         $side = $transaction->type === 'income' ? 'customers' : 'suppliers';
-        $docs = $this->payments->openForPartner($request->user(), $side, $partnerId ?: null)->values();
+        // Само документи во валутата на ставката: евра од девизна сметка затвораат фактура во евра
+        $currency = $transaction->currency ?: 'MKD';
+        $docs = $this->payments->openForPartner($request->user(), $side, $partnerId ?: null)
+            ->filter(fn ($d) => ($d['currency'] ?? 'MKD') === $currency)->values();
 
         // Outgoing: е-ПДД пресметки that are not paid yet
         if ($transaction->type === 'expense') {
@@ -343,16 +376,65 @@ class BankStatementController extends Controller implements HasMiddleware
         return back()->with('success', __('bank.unallocated'));
     }
 
+    /** Документ кон ставката: фискална сметка, фактура или друг доказ за плаќањето (PDF / слика) */
+    public function uploadDocument(Request $request, BankTransaction $transaction): RedirectResponse
+    {
+        $this->own($request, $transaction);
+        $v = $request->validate(['file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,heic,webp', 'max:10240']], [
+            'file.mimes' => __('bank.document_type_invalid'),
+        ]);
+        if ($transaction->document_path) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($transaction->document_path);
+        }
+        $file = $v['file'];
+        $path = $file->store("bank-documents/{$transaction->user_id}", 'local');
+        $transaction->forceFill([
+            'document_path' => $path,
+            'document_name' => mb_substr($file->getClientOriginalName(), 0, 250),
+            'document_uploaded_at' => now(),
+        ])->save();
+
+        return back()->with('success', __('bank.document_uploaded'));
+    }
+
+    public function document(Request $request, BankTransaction $transaction)
+    {
+        $this->own($request, $transaction);
+        abort_unless($transaction->document_path && \Illuminate\Support\Facades\Storage::disk('local')->exists($transaction->document_path), 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($transaction->document_path, $transaction->document_name);
+    }
+
+    public function removeDocument(Request $request, BankTransaction $transaction): RedirectResponse
+    {
+        $this->own($request, $transaction);
+        if ($transaction->document_path) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($transaction->document_path);
+        }
+        $transaction->forceFill(['document_path' => null, 'document_name' => null, 'document_uploaded_at' => null])->save();
+
+        return back()->with('success', __('bank.document_removed'));
+    }
+
     public function setStatus(Request $request, BankTransaction $transaction): RedirectResponse
     {
         $this->own($request, $transaction);
         $validated = $request->validate([
             'match_status' => ['required', 'in:ignored,unmatched,matched'],
-            'category' => ['nullable', 'in:card_settlement,expense,bank_fee,tax,salary,payroll,travel,transfer,loan,owner,other'],
+            'category' => ['nullable', 'in:card_settlement,card_purchase,expense,bank_fee,tax,salary,payroll,travel,transfer,loan,owner,other'],
         ]);
         $transaction->update($validated);
 
         return back();
+    }
+
+    /** е-ПДД пресметки од изводот за веќе креираните договори на дело */
+    public function pddFromStatement(Request $request, BankStatement $bankStatement): RedirectResponse
+    {
+        $this->own($request, $bankStatement);
+        $made = app(\App\Services\Payroll\StatementPdd::class)->run($request->user(), $bankStatement);
+
+        return back()->with($made ? 'success' : 'error', $made ? __('bank.pdd_created', ['count' => $made]) : __('bank.pdd_none'));
     }
 
     public function rematch(Request $request, BankStatement $bankStatement, TransactionMatcher $matcher): RedirectResponse

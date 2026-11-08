@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { Pencil, Plus } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 export interface Employee {
     id: number; name: string; embg: string; position: string | null; start_date: string; end_date: string | null; hours_per_week: number;
@@ -97,7 +98,7 @@ export default function Employees({ employees, runs, rates, costCenters = [] }: 
                 <CardContent className="space-y-4">
                     <div className="flex flex-wrap items-end gap-2">
                         <div><Label>{t('payroll.period')}</Label><Input type="month" className="mt-1 w-40" value={period} onChange={(e) => setPeriod(e.target.value)} /></div>
-                        <div><Label>{t('payroll.payment_date')}</Label><Input type="date" className="mt-1 w-40" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></div>
+                        <div><Label>{t('payroll.payment_date')}</Label><DateInput className="mt-1 w-40" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></div>
                         <Button disabled={employees.length === 0} onClick={() => router.post('/accounting/payroll/runs', { period, payment_date: payDate })}>{t('payroll.new_run')}</Button>
                     </div>
                     <Table>

@@ -68,7 +68,7 @@ class YearEndController extends Controller
             'adjustments' => ['nullable', 'array'],
             'adjustments.*' => ['nullable', 'numeric', 'min:0'],
             'advances_paid' => ['nullable', 'numeric', 'min:0'],
-            'regime' => ['required', 'in:db,db_vp,dld'],
+            'regime' => ['required', 'in:db,db_vp,dld,exempt'],
         ]);
         TaxBalance::updateOrCreate(['user_id' => $request->user()->id, 'year' => $v['year']], [
             'adjustments' => array_map('floatval', array_intersect_key($v['adjustments'] ?? [], YearEndService::ADJUSTMENTS)),
@@ -83,7 +83,16 @@ class YearEndController extends Controller
     {
         $user = $request->user();
         $year = $this->year($request);
+        // Година се затвора по нејзиниот крај и кога чек-листата е завршена (ДДВ, попис, бруто-биланс…)
+        if (now()->toDateString() <= "{$year}-12-31") {
+            return back()->with('error', __('yearend.close_too_early', ['year' => $year]));
+        }
         $this->posting->rebuildIfStale($user);
+        $open = collect($this->yearEnd->checklist($user, $year))
+            ->reject(fn ($s) => $s['ok'] || in_array($s['key'], ['closing', 'lock'], true));
+        if ($open->isNotEmpty() && !$request->boolean('force')) {
+            return back()->with('error', __('yearend.close_checklist_open', ['steps' => $open->map(fn ($s) => __('yearend.step_' . $s['key']))->implode(', ')]));
+        }
         $this->yearEnd->close($user, $year);
         if ($request->boolean('lock')) {
             $user->agency->update(['locked_until' => "{$year}-12-31"]);

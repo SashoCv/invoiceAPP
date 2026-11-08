@@ -50,7 +50,7 @@ class VatReturnService
         // --- Излезни фактури, по стапка од ставките. Книжните одобренија и сторно имаат негативни
         // ставки (го намалуваат прометот во периодот кога се издадени); авансните фактури се оданочуваат
         // при наплатата, па во конечната фактура се одбива веќе оданочениот аванс.
-        $invoices = $user->invoices()->with(['items', 'client', 'advances.advanceInvoice.items'])->where('status', '!=', 'cancelled')
+        $invoices = $user->invoices()->with(['items', 'client', 'advances.advanceInvoice.items'])->whereNotIn('status', ['cancelled', 'draft'])
             ->whereBetween('issue_date', [$from, $to])->orderBy('issue_date')->orderBy('id')->get();
         foreach ($invoices as $inv) {
             $date = $inv->issue_date->toDateString();
@@ -144,7 +144,7 @@ class VatReturnService
         $issues = [];
         foreach ($this->valuation->eventsBetween($user->id, $from, $to) as $e) {
             if ($e['doc_type'] === 'issue' && $payer($e['date'])) {
-                $r = (float) ($e['tax_rate'] ?? 18);
+                $r = (float) $e['tax_rate'];
                 $issues[$e['doc_key']]['date'] = $e['date'];
                 $issues[$e['doc_key']]['rate'] = $r;
                 $issues[$e['doc_key']]['base'] = ($issues[$e['doc_key']]['base'] ?? 0) + $e['cost_value'];

@@ -80,6 +80,7 @@ class BankAccountController extends Controller implements HasMiddleware
 
     public function update(Request $request, BankAccount $bankAccount): RedirectResponse
     {
+        $this->ensureOwner($request, $bankAccount);
         $validated = $request->validate([
             'bank_name' => ['required', 'string', 'max:255'],
             'account_number' => ['required', 'string', 'max:50'],
@@ -110,10 +111,20 @@ class BankAccountController extends Controller implements HasMiddleware
         return back()->with('success', __('toast.bank_account_updated'));
     }
 
-    public function destroy(BankAccount $bankAccount): RedirectResponse
+    public function destroy(Request $request, BankAccount $bankAccount): RedirectResponse
     {
+        $this->ensureOwner($request, $bankAccount);
         $bankAccount->delete();
 
         return back()->with('success', __('toast.bank_account_deleted'));
+    }
+
+    /** Сметката е на корисникот или на неговата фирма — инаку 404 (не смее да се менува туѓа сметка по ID) */
+    private function ensureOwner(Request $request, BankAccount $bankAccount): void
+    {
+        $user = $request->user();
+        $own = ($bankAccount->user_id && $bankAccount->user_id === $user->id)
+            || ($bankAccount->agency_id && $user->agency && $bankAccount->agency_id === $user->agency->id);
+        abort_unless($own, 404);
     }
 }

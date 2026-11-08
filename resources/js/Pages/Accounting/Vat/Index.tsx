@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -35,6 +36,8 @@ const FIELDS: [string, number | null, number | null][] = [
 export default function VatIndex({ year, periods, period, isPayer, return: ret, fields, sales, purchases, warnings }: Props) {
     const { t } = useTranslation();
     const [tab, setTab] = useState<'return' | 'kif' | 'kuf'>('return');
+    // Поднесување го заклучува периодот, а повторното отворање ги отклучува и подоцнежните — затоа потврда
+    const [confirm, setConfirm] = useState<null | 'submit' | 'reopen'>(null);
     const [manual, setManual] = useState<Record<string, string>>(
         Object.fromEntries(Object.entries(ret.manual ?? {}).map(([k, v]) => [k, String(v ?? '')])),
     );
@@ -183,12 +186,12 @@ export default function VatIndex({ year, periods, period, isPayer, return: ret, 
                                 {submitted ? (
                                     <>
                                         <p className="flex items-center gap-1.5 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />{t('vat04.status_submitted')} {ret.submitted_at && formatDate(ret.submitted_at)} <Lock className="h-3 w-3" /></p>
-                                        <Button variant="outline" size="sm" onClick={() => router.post('/accounting/vat/reopen', payload, { preserveScroll: true })}>{t('vat04.reopen')}</Button>
+                                        <Button variant="outline" size="sm" onClick={() => setConfirm('reopen')}>{t('vat04.reopen')}</Button>
                                     </>
                                 ) : (
                                     <div className="flex flex-wrap gap-2">
                                         <Button variant="outline" onClick={() => router.post('/accounting/vat/save', payload, { preserveScroll: true })}>{t('vat04.save')}</Button>
-                                        <Button onClick={() => router.post('/accounting/vat/submit', payload, { preserveScroll: true })}>{t('vat04.submit')}</Button>
+                                        <Button onClick={() => setConfirm('submit')}>{t('vat04.submit')}</Button>
                                     </div>
                                 )}
                                 {!submitted && <p className="text-xs text-gray-500">{t('vat04.submit_hint')}</p>}
@@ -199,6 +202,23 @@ export default function VatIndex({ year, periods, period, isPayer, return: ret, 
             )}
             {tab === 'kif' && <Card><CardHeader><CardTitle className="text-base">{t('vat04.kif')}</CardTitle></CardHeader><CardContent className="p-0">{table(sales)}</CardContent></Card>}
             {tab === 'kuf' && <Card><CardHeader><CardTitle className="text-base">{t('vat04.kuf')}</CardTitle></CardHeader><CardContent className="p-0">{table(purchases)}</CardContent></Card>}
+            <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{confirm === 'reopen' ? t('vat04.reopen_confirm_title') : t('vat04.submit_confirm_title')}</DialogTitle>
+                        <DialogDescription>{confirm === 'reopen' ? t('vat04.reopen_confirm_desc') : t('vat04.submit_confirm_desc')}</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setConfirm(null)}>{t('general.cancel')}</Button>
+                        <Button
+                            variant={confirm === 'reopen' ? 'destructive' : 'default'}
+                            onClick={() => router.post(`/accounting/vat/${confirm}`, payload, { preserveScroll: true, onFinish: () => setConfirm(null) })}
+                        >
+                            {confirm === 'reopen' ? t('vat04.reopen') : t('vat04.submit')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }

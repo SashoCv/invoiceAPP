@@ -130,7 +130,7 @@ class ProformaInvoiceController extends Controller implements HasMiddleware
             'items.*.article_id' => ['nullable', 'integer'],
             'items.*.bundle_id' => ['nullable', 'integer'],
             'items.*.description' => ['required', 'string'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'items.*.tax_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -237,7 +237,7 @@ class ProformaInvoiceController extends Controller implements HasMiddleware
             'items.*.article_id' => ['nullable', 'integer'],
             'items.*.bundle_id' => ['nullable', 'integer'],
             'items.*.description' => ['required', 'string'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'items.*.tax_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -443,24 +443,9 @@ class ProformaInvoiceController extends Controller implements HasMiddleware
                 'discount' => $item->discount,
                 'additional_discount' => $item->additional_discount,
             ]);
-
-            // Deduct stock for articles with inventory tracking
-            if ($item->article_id) {
-                $article = Article::find($item->article_id);
-                if ($article && $article->track_inventory) {
-                    $article->deductStock($item->quantity, 'invoice', $invoice->id);
-                }
-            }
-
-            // Deduct component stocks for bundles
-            if ($item->bundle_id) {
-                $bundle = Bundle::with('bundleItems.article')->find($item->bundle_id);
-                if ($bundle) {
-                    $bundle->deductComponentStocks($item->quantity, 'invoice', $invoice->id);
-                }
-            }
         }
 
+        // Фактурата се отвора како нацрт: залихата се намалува дури кога ќе се издаде.
         $invoice->calculateTotals();
 
         $proformaInvoice->update([

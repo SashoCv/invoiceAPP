@@ -31,6 +31,9 @@ class BankTransaction extends Model
         'external_id',
         'match_status',
         'match_suggestion',
+        'document_path',
+        'document_name',
+        'document_uploaded_at',
         'category',
     ];
 

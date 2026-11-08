@@ -42,7 +42,7 @@ class InvoiceDocumentService
                 'reason_code' => $reasonCode, 'reason' => $reason,
                 'notes' => trim('Сторно на ' . mb_strtolower($original->documentLabel()) . ' ' . $original->invoice_number . ' од ' . $original->issue_date->format('d.m.Y') . ($reason ? ". {$reason}" : '')),
             ], $original->items->map(fn ($i) => [
-                'description' => $i->description, 'code' => $i->code, 'quantity' => -abs((int) $i->quantity), 'unit_price' => (float) $i->unit_price,
+                'description' => $i->description, 'code' => $i->code, 'quantity' => -abs((float) $i->quantity), 'unit_price' => (float) $i->unit_price,
                 'tax_rate' => (float) $i->tax_rate, 'discount' => (float) $i->discount, 'additional_discount' => (float) ($i->additional_discount ?? 0),
                 'article_id' => $i->article_id, 'bundle_id' => $i->bundle_id,
             ])->all());
@@ -79,7 +79,7 @@ class InvoiceDocumentService
                 'due_date' => $data['due_date'] ?? $data['issue_date'], 'reason_code' => $data['reason_code'] ?? null, 'reason' => $data['reason'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ], array_map(fn ($l) => [
-                'description' => $l['description'], 'code' => $l['code'] ?? null, 'quantity' => $sign * abs((int) $l['quantity']),
+                'description' => $l['description'], 'code' => $l['code'] ?? null, 'quantity' => $sign * abs((float) $l['quantity']),
                 'unit_price' => (float) $l['unit_price'], 'tax_rate' => (float) $l['tax_rate'], 'discount' => (float) ($l['discount'] ?? 0),
                 'additional_discount' => (float) ($l['additional_discount'] ?? 0),
                 // Стоката се враќа во магацин само со книжно одобрение за поврат
@@ -121,7 +121,7 @@ class InvoiceDocumentService
         $left = (float) $invoice->total;
 
         foreach (Invoice::where('user_id', $user->id)->whereIn('id', $advanceIds)->where('document_type', 'advance')
-            ->where('client_id', $invoice->client_id)->where('currency', $invoice->currency)->where('status', '!=', 'cancelled')
+            ->where('client_id', $invoice->client_id)->where('currency', $invoice->currency)->whereNotIn('status', ['cancelled', 'draft'])
             ->with('items')->orderBy('issue_date')->get() as $adv) {
             $free = $this->advanceFree($adv, $invoice->id);
             $amount = round(min($free, $left), 2);
@@ -154,7 +154,7 @@ class InvoiceDocumentService
     /** Авансни фактури на купувачот што уште не се целосно одбиени */
     public function openAdvances(User $user, ?int $clientId = null, ?int $exceptInvoiceId = null): array
     {
-        return Invoice::where('user_id', $user->id)->where('document_type', 'advance')->where('status', '!=', 'cancelled')
+        return Invoice::where('user_id', $user->id)->where('document_type', 'advance')->whereNotIn('status', ['cancelled', 'draft'])
             ->when($clientId, fn ($q) => $q->where('client_id', $clientId))
             ->whereDoesntHave('relatedDocuments', fn ($q) => $q->where('document_type', 'storno'))
             ->orderBy('issue_date')->get(['id', 'client_id', 'invoice_number', 'issue_date', 'total', 'tax_amount', 'currency'])

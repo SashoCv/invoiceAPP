@@ -40,6 +40,7 @@
                     @else
                         @if($client->address)<div>{{ $client->address }}</div>@endif
                         @if($client->city)<div>{{ $client->city }}</div>@endif
+                        @if($client->tax_number)<div>{{ doc_label('ЕДБ:') }} {{ $client->tax_number }}</div>@endif
                     @endif
                 </div>
             </div>
@@ -102,7 +103,7 @@
                     @endphp
                     <tr class="border-b border-gray-100">
                         <td class="px-6 py-4 text-sm text-gray-900">{{ $item->code ? '[' . $item->code . '] ' : '' }}{{ $item->description }}</td>
-                        <td class="px-4 py-4 text-sm text-right text-gray-600">{{ number_format($item->quantity, 2, ',', ' ') }}</td>
+                        <td class="px-4 py-4 text-sm text-right text-gray-600">{{ doc_qty($item) }}</td>
                         <td class="px-4 py-4 text-sm text-right text-gray-600">{{ number_format($item->unit_price, 2, ',', ' ') }}</td>
                         <td class="px-4 py-4 text-sm text-right text-gray-600">{{ number_format($item->discount, 0) }}%</td>
                         @if($showAdditionalDiscount)<td class="px-4 py-4 text-sm text-right text-gray-600">{{ ($item->additional_discount ?? 0) > 0 ? number_format($item->additional_discount, 0) . '%' : '-' }}</td>@endif
@@ -154,6 +155,7 @@
                 </div>
             </div>
             @endif
+            @include('pdf.partials.legal')
             @include('pdf.partials.foreign')
     @include('pdf.partials.efaktura')
             @if($notes)

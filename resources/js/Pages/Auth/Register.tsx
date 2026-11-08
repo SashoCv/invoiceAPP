@@ -25,7 +25,7 @@ export default function Register() {
 
     return (
         <GuestLayout>
-            <Head title="Register" />
+            <Head title="Регистрација" />
 
             <div className="mb-8">
                 <h1 className="text-2xl font-bold text-gray-900">Креирајте сметка</h1>
@@ -160,6 +160,10 @@ export default function Register() {
                 <Button className="w-full" size="lg" disabled={processing} loading={processing}>
                     Регистрирај се
                 </Button>
+
+                <p className="-mt-2 text-center text-xs text-gray-500">
+                    14 дена бесплатно, без платежна картичка. По пробниот период избирате пакет.
+                </p>
 
                 <p className="text-center text-sm text-gray-500">
                     Веќе имате сметка?{' '}

@@ -15,7 +15,7 @@ return [
     'new_invoice' => 'New Invoice',
     'settings' => 'Settings',
     'profile' => 'Profile',
-    'agency' => 'Agency',
+    'agency' => 'Company',
     'currency_calculator' => 'Calculator',
     'currency_calculator_desc' => 'Convert between currencies using NBRM exchange rates.',
     'calc_amount' => 'Amount',
@@ -29,7 +29,7 @@ return [
     'admin_panel' => 'Admin Panel',
     'inventory' => 'Warehouse',
     'warehouse_dashboard' => 'Warehouse Overview',
-    'billing' => 'Billing',
+    'billing' => 'Subscription',
     'section_documents' => 'Documents',
     'section_manage' => 'Manage',
     'section_warehouse' => 'Warehouse',
@@ -54,4 +54,5 @@ return [
     'section_reports' => 'Reports',
     'search' => 'Search the menu…',
     'no_results' => 'No such menu.',
+    'incoming_invoices' => 'Incoming invoices',
 ];

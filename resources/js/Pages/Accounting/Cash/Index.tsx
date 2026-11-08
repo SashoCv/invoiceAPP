@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { AlertTriangle, FileDown, Minus, Plus, Printer, Trash2 } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Entry { id: number; number: string; type: 'in' | 'out'; date: string; amount: number; partner: string | null; description: string; category: string | null; balance: number; documents: string[] }
 interface Doc { id: number; number: string; partner_id: number | null; open: number }
@@ -141,7 +142,7 @@ export default function CashIndex({ filters, opening, closing, entries, cashMax,
                     <DialogHeader><DialogTitle>{form.data.type === 'in' ? t('cash.new_in') : t('cash.new_out')}</DialogTitle></DialogHeader>
                     <form onSubmit={submit} className="space-y-3">
                         <div className="grid grid-cols-2 gap-3">
-                            <div><Label>{t('cash.date')}</Label><Input type="date" className="mt-1" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} error={form.errors.date} /></div>
+                            <div><Label>{t('cash.date')}</Label><DateInput className="mt-1" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} error={form.errors.date} /></div>
                             <div><Label>{t('cash.amount')}</Label><Input type="number" step="0.01" min="0" className="mt-1" value={form.data.amount} onChange={(e) => form.setData('amount', e.target.value)} error={form.errors.amount} /></div>
                         </div>
                         <div>

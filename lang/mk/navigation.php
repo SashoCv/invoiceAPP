@@ -15,7 +15,7 @@ return [
     'new_invoice' => 'Нова фактура',
     'settings' => 'Подесувања',
     'profile' => 'Профил',
-    'agency' => 'Агенција',
+    'agency' => 'Фирма',
     'currency_calculator' => 'Калкулатор',
     'currency_calculator_desc' => 'Конвертирајте валути со курсеви од НБРМ.',
     'calc_amount' => 'Износ',
@@ -29,7 +29,7 @@ return [
     'admin_panel' => 'Админ панел',
     'inventory' => 'Магацин',
     'warehouse_dashboard' => 'Магацински преглед',
-    'billing' => 'Наплата',
+    'billing' => 'Претплата',
     'section_documents' => 'Документи',
     'section_manage' => 'Управување',
     'section_warehouse' => 'Магацин',
@@ -54,4 +54,5 @@ return [
     'section_reports' => 'Извештаи',
     'search' => 'Барај во менито…',
     'no_results' => 'Нема такво мени.',
+    'incoming_invoices' => 'Влезни фактури',
 ];

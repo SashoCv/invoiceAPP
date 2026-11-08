@@ -19,7 +19,7 @@ export default function ClientCreate() {
         address: '',
         city: '',
         postal_code: '',
-        country: 'Македонија',
+        country: 'Северна Македонија',
         tax_number: '',
         registration_number: '',
         bank_name: '',
@@ -66,7 +66,10 @@ export default function ClientCreate() {
                             {/* Company / Name */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <Label htmlFor="company">{t('clients.company')}</Label>
+                                    <Label htmlFor="company">
+                                        {t('clients.company')}
+                                        {data.kind !== 'individual' && ' *'}
+                                    </Label>
                                     <Input
                                         id="company"
                                         value={data.company}
@@ -77,12 +80,14 @@ export default function ClientCreate() {
                                     />
                                 </div>
                                 <div>
-                                    <Label htmlFor="name">{t('clients.contact_person')} *</Label>
+                                    <Label htmlFor="name">
+                                        {data.kind === 'individual' ? t('clients.full_name') : t('clients.contact_person')}
+                                        {data.kind === 'individual' && ' *'}
+                                    </Label>
                                     <Input
                                         id="name"
                                         value={data.name}
                                         onChange={(e) => setData('name', e.target.value)}
-                                        required
                                         className="mt-1"
                                         error={errors.name}
                                     />

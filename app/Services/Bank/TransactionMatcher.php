@@ -43,11 +43,14 @@ class TransactionMatcher
         $text = $this->text($tx);
         $amount = (float) $tx->amount;
 
-        // 1. Повикување на број / цел = број на отворена фактура
-        $open = Invoice::where('user_id', $tx->user_id)->where('status', '!=', 'cancelled')
+        // 1. Повикување на број / цел = број на отворена фактура.
+        // Само фактури во валутата на изводот: 2.500 EUR на девизна сметка не е 2.500 MKD.
+        $currency = $tx->currency ?: 'MKD';
+        $open = Invoice::where('user_id', $tx->user_id)->whereNotIn('status', ['cancelled', 'draft'])
+            ->whereRaw("COALESCE(currency, 'MKD') = ?", [$currency])
             ->whereRaw('total - paid_amount > ?', [self::TOL])->get();
         foreach ($open as $inv) {
-            if ($this->mentions($text, $inv->invoice_number)) {
+            if ($this->mentionsInvoice($text, $inv)) {
                 return $this->allocateTo($tx, collect([$inv]), $inv->client_id);
             }
         }
@@ -101,12 +104,29 @@ class TransactionMatcher
         }
 
         // 2. Добавувач → отворени влезни фактури
-        $open = IncomingInvoice::where('user_id', $tx->user_id)->whereRaw('amount - paid_amount > ?', [self::TOL])->get();
+        $open = IncomingInvoice::where('user_id', $tx->user_id)->whereRaw("COALESCE(currency, 'MKD') = ?", [$tx->currency ?: 'MKD'])
+            ->whereRaw('amount - paid_amount > ?', [self::TOL])->get();
         foreach ($open as $inv) {
             if ($inv->invoice_number && $this->mentions($text, $inv->invoice_number)) {
                 return $this->allocateTo($tx, collect([$inv]), $inv->client_id);
             }
         }
+        // 2б. Плаќање со платежна картичка кај продавач (НЛБ: „MBDP:5740:ПРОДАВАЧ …“, POS): трошок.
+        // Примачот на налогот е банката, а не продавачот — затоа пред барањето партнер по сметка.
+        if ($this->isCardPurchase($text)) {
+            // Внесена влезна фактура со ист износ во ±7 дена = истото плаќање
+            $byAmount = $open->filter(fn ($i) => abs(($i->amount - $i->paid_amount) - $amount) <= self::TOL
+                && $i->date && abs($i->date->diffInDays($tx->date)) <= 7);
+            if ($byAmount->count() === 1) {
+                $i = $byAmount->first();
+
+                return $this->suggest($tx, $i->client_id, collect([['type' => 'incoming_invoice', 'id' => $i->id, 'number' => $i->invoice_number, 'open' => round($i->amount - $i->paid_amount, 2)]]))
+                    + ['category' => 'card_purchase'];
+            }
+
+            return ['match_status' => 'matched', 'category' => 'card_purchase', 'match_suggestion' => null];
+        }
+
         $supplier = $this->findPartner($tx);
         if ($supplier) {
             $docs = $open->where('client_id', $supplier->id)->sortBy('date')->values();
@@ -208,6 +228,38 @@ class TransactionMatcher
     }
 
     /** Does the text mention this document number (as a whole token, ignoring spaces / prefixes)? */
+    /**
+     * Дали уплатата ја спомнува фактурата: целиот број („Ф 50-2026“) или секвенцата и годината во
+     * кој било редослед и со кој било разделувач — банките пишуваат „ф-ра бр. 2026/50“, „50/2026“, „50-26“.
+     */
+    private function mentionsInvoice(string $text, Invoice $inv): bool
+    {
+        if ($this->mentions($text, $inv->invoice_number)) {
+            return true;
+        }
+        $seq = (int) $inv->invoice_sequence;
+        $year = (int) $inv->invoice_year;
+        if ($seq < 1 || $year < 2000) {
+            return false;
+        }
+        $t = mb_strtolower($text);
+        $y = '(?:' . $year . '|' . substr((string) $year, 2) . ')';
+        $s = '0*' . $seq;
+        $sep = '\\s*[\\-\\/\\.\\s]\\s*';
+
+        return (bool) preg_match('/(?<!\\d)(?:' . $s . $sep . $y . '|' . $y . $sep . $s . ')(?!\\d)/u', $t);
+    }
+
+    /** Плаќање со картичка кај продавач (не провизија и не подигање готовина) */
+    private function isCardPurchase(string $text): bool
+    {
+        if (preg_match('/подигањ|ATM|банкомат|cash withdrawal/iu', $text)) {
+            return false;
+        }
+
+        return (bool) preg_match('/(^|\s)MBDP:|\bPOS\b|\bПОС\b|картичк[аи] кај|card purchase|купување со картичка/iu', $text);
+    }
+
     private function mentions(string $text, ?string $number): bool
     {
         if (!$number || strlen(preg_replace('/\D/', '', $number)) < 2) {

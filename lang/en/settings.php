@@ -6,7 +6,7 @@ return [
 
     // Navigation tabs
     'profile' => 'Profile',
-    'agency' => 'Agency',
+    'agency' => 'Company',
     'bank_accounts' => 'Bank Accounts',
 
     // Profile
@@ -38,10 +38,10 @@ return [
     'update_password' => 'Update Password',
 
     // Agency
-    'agency_title' => 'Agency',
-    'agency_info' => 'Agency Information',
-    'agency_info_desc' => 'Your company/agency details that will appear on invoices.',
-    'agency_name' => 'Agency Name',
+    'agency_title' => 'Company',
+    'agency_info' => 'Company details',
+    'agency_info_desc' => 'Your company details printed on invoices and used in tax filings.',
+    'agency_name' => 'Company name',
     'company_name' => 'Company Name',
     'company_email' => 'Company Email',
     'address' => 'Address',
@@ -59,7 +59,7 @@ return [
     'logo_hint' => 'PNG, JPG up to 2MB. Will appear on invoices.',
     'display_currency' => 'Display Currency',
     'display_currency_desc' => 'Currency used for displaying totals on the dashboard.',
-    'save_agency' => 'Save Agency',
+    'save_agency' => 'Save',
 
     // Bank accounts
     'bank_accounts_title' => 'Bank Accounts',
@@ -90,9 +90,9 @@ return [
     'owner' => 'Owner',
     'owner_type' => 'Belongs to',
     'owner_user' => 'Personal',
-    'owner_agency' => 'Agency',
+    'owner_agency' => 'Company',
     'personal' => 'Personal',
-    'create_agency_first' => 'Create an agency first to add agency accounts',
+    'create_agency_first' => 'Enter your company details first to add company accounts',
 
     // Templates
     'templates' => 'Templates',
@@ -149,4 +149,6 @@ return [
     'strength_fair' => 'Fair',
     'strength_good' => 'Good',
     'strength_strong' => 'Strong',
+    'tax_number_invalid' => 'The tax number (EDB) must have 13 digits (e.g. 4030012345678 or MK4030012345678).',
+    'registration_number_invalid' => 'The registration number (EMBS) must have 7 digits.',
 ];

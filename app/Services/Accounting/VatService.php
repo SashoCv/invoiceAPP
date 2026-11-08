@@ -49,7 +49,11 @@ class VatService
         $converter = new CurrencyConverter();
         $docs = [];
 
-        foreach ($user->invoices()->where('status', '!=', 'cancelled')->whereBetween('issue_date', [$from, $to])
+        // Услуги кон странски даночни обврзници со место на промет во странство (чл. 14) не се промет
+        // во земјава и НЕ влегуваат во прагот од 2.000.000 ден. (УЈП). Извозот на добра (чл. 24) е
+        // ослободен промет со право на одбивка и останува во прагот.
+        foreach ($user->invoices()->whereNotIn('status', ['cancelled', 'draft'])->whereBetween('issue_date', [$from, $to])
+            ->where(fn ($q) => $q->whereNull('vat_exemption')->orWhere('vat_exemption', '!=', 'foreign_services'))
             ->get(['id', 'invoice_number', 'issue_date', 'total', 'currency']) as $i) {
             $amount = $i->currency === 'MKD' ? (float) $i->total : $converter->convert((float) $i->total, $i->currency, 'MKD', $i->issue_date);
             $docs[] = ['date' => $i->issue_date->toDateString(), 'amount' => $amount, 'label' => __('vat.doc_invoice', ['number' => $i->invoice_number]), 'url' => "/invoices/{$i->id}"];
@@ -89,6 +93,17 @@ class VatService
      * Мерач на прагот за не-обврзник: промет оваа година, кога и со кој документ е надминат
      * прагот, од кога е обврзник и рокот за ДДВ-01.
      */
+    /** Приливи (денари) од изводи што не се поврзани со фактура ниту означени како заем / сопственик / пренос / Shopify исплата */
+    public function unbilledReceipts(User $user, string $from, string $to): array
+    {
+        $q = \App\Models\BankTransaction::where('user_id', $user->id)->where('type', 'income')->whereBetween('date', [$from, $to])
+            ->where('match_status', '!=', 'ignored')->whereRaw("COALESCE(currency, 'MKD') = 'MKD'")
+            ->where(fn ($q) => $q->whereNull('category')->orWhereNotIn('category', ['loan', 'owner', 'transfer', 'card_settlement']))
+            ->whereNull('document_path')->whereDoesntHave('allocations');
+
+        return ['count' => (clone $q)->count(), 'amount' => round((float) $q->sum('amount'), 2)];
+    }
+
     public function threshold(User $user, ?Carbon $today = null): array
     {
         $today ??= now();
@@ -114,6 +129,8 @@ class VatService
             'previous_year' => $year - 1,
             'previous_turnover' => $previous,
             'crossed' => null,
+            // Уплати од изводи без фактура: не се во прагот додека не се издаде фактура — но се промет
+            'unbilled' => $this->unbilledReceipts($user, "{$year}-01-01", $today->toDateString()),
         ];
 
         foreach (self::WARN_AT as $i => $share) {

@@ -164,35 +164,14 @@ class ClientController extends Controller implements HasMiddleware
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'company' => ['nullable', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'city' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['nullable', 'string', 'max:20'],
-            'country' => ['nullable', 'string', 'max:255'],
-            'tax_number' => [
-                'nullable',
-                'string',
-                'max:50',
-                Rule::unique('clients')->where(function ($query) use ($request) {
-                    return $query->where('user_id', $request->user()->id)->whereNull('deleted_at');
-                }),
-            ],
-            'registration_number' => ['nullable', 'string', 'max:50'],
-            'bank_name' => ['nullable', 'string', 'max:255'],
-            'bank_account' => ['nullable', 'string', 'max:50'],
-            'discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'additional_discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'partner_type' => ['nullable', 'in:customer,supplier,both'],
-            'kind' => ['nullable', 'in:company,individual'],
-            'embg' => ['nullable', 'digits:13'],
-            'is_foreign' => ['nullable', 'boolean'],
-        ]);
+        $validated = $this->validateClient($request);
 
-        $request->user()->clients()->create($validated);
+        $client = $request->user()->clients()->create($validated);
+
+        // Брз внес од формата за фактура/приемница: враќаме назад со ID на новиот партнер.
+        if ($request->boolean('quick')) {
+            return back()->with('created_client_id', $client->id)->with('success', __('toast.client_created'));
+        }
 
         return redirect()->route('clients.index')->with('success', __('toast.client_created'));
     }
@@ -331,33 +310,7 @@ class ClientController extends Controller implements HasMiddleware
     {
         $this->authorize('update', $client);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'company' => ['nullable', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'city' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['nullable', 'string', 'max:20'],
-            'country' => ['nullable', 'string', 'max:255'],
-            'tax_number' => [
-                'nullable',
-                'string',
-                'max:50',
-                Rule::unique('clients')->where(function ($query) use ($request) {
-                    return $query->where('user_id', $request->user()->id)->whereNull('deleted_at');
-                })->ignore($client->id),
-            ],
-            'registration_number' => ['nullable', 'string', 'max:50'],
-            'bank_name' => ['nullable', 'string', 'max:255'],
-            'bank_account' => ['nullable', 'string', 'max:50'],
-            'discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'additional_discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'partner_type' => ['nullable', 'in:customer,supplier,both'],
-            'kind' => ['nullable', 'in:company,individual'],
-            'embg' => ['nullable', 'digits:13'],
-            'is_foreign' => ['nullable', 'boolean'],
-        ]);
+        $validated = $this->validateClient($request, $client);
 
         $client->update($validated);
 
@@ -394,5 +347,68 @@ class ClientController extends Controller implements HasMiddleware
         $client->forceDelete();
 
         return redirect()->route('clients.archived')->with('success', __('toast.client_deleted'));
+    }
+
+    /**
+     * Заеднички правила за нов и постоечки партнер.
+     * Правно лице: задолжително име на фирма; физичко лице: задолжително име и презиме.
+     * Домашен ЕДБ мора да има 13 цифри (со или без МК).
+     */
+    private function validateClient(Request $request, ?Client $client = null): array
+    {
+        $isForeign = $request->boolean('is_foreign');
+        $isIndividual = $request->input('kind') === 'individual';
+
+        if ($request->filled('tax_number') && ! $isForeign) {
+            $edb = mb_strtoupper(preg_replace('/[\s.\-\/]/u', '', (string) $request->input('tax_number')));
+            $request->merge(['tax_number' => str_replace('МК', 'MK', $edb)]);
+        }
+
+        $unique = Rule::unique('clients')->where(function ($query) use ($request) {
+            return $query->where('user_id', $request->user()->id)->whereNull('deleted_at');
+        });
+        if ($client) {
+            $unique->ignore($client->id);
+        }
+
+        $validated = $request->validate([
+            'name' => [$isIndividual ? 'required' : 'nullable', 'string', 'max:255'],
+            'company' => [$isIndividual ? 'nullable' : 'required', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
+            'country' => ['nullable', 'string', 'max:255'],
+            'tax_number' => array_values(array_filter([
+                'nullable',
+                'string',
+                'max:50',
+                $isForeign ? null : 'regex:/^(MK)?\d{13}$/u',
+                $unique,
+            ])),
+            'registration_number' => ['nullable', 'string', 'max:50'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'bank_account' => ['nullable', 'string', 'max:50'],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'additional_discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'partner_type' => ['nullable', 'in:customer,supplier,both'],
+            'kind' => ['nullable', 'in:company,individual'],
+            'embg' => ['nullable', 'digits:13'],
+            'is_foreign' => ['nullable', 'boolean'],
+        ], [
+            'tax_number.regex' => __('settings.tax_number_invalid'),
+            'company.required' => __('clients.company_required'),
+        ]);
+
+        // Колоната name е задолжителна во базата: кај фирма без контакт лице го користиме името на фирмата.
+        if (empty($validated['name'])) {
+            $validated['name'] = $validated['company'];
+        }
+        if (empty($validated['country'])) {
+            $validated['country'] = $isForeign ? null : 'Северна Македонија';
+        }
+
+        return $validated;
     }
 }

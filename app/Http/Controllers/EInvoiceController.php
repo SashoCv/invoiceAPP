@@ -27,7 +27,7 @@ class EInvoiceController extends Controller
         $user = $request->user();
         $tab = in_array($request->get('tab'), ['all', 'none', ...self::STATUSES], true) ? $request->get('tab') : 'all';
 
-        $base = $user->invoices()->where('status', '!=', 'cancelled');
+        $base = $user->invoices()->whereNotIn('status', ['cancelled', 'draft']);
         $counts = ['none' => (clone $base)->whereNull('efaktura_status')->count(), 'all' => (clone $base)->whereNotNull('efaktura_status')->count()];
         foreach (self::STATUSES as $s) {
             $counts[$s] = (clone $base)->where('efaktura_status', $s)->count();
@@ -60,7 +60,7 @@ class EInvoiceController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $v = $request->validate(['ids' => ['required', 'array', 'min:1'], 'ids.*' => ['integer']]);
-        $n = $request->user()->invoices()->whereIn('id', $v['ids'])->where('status', '!=', 'cancelled')->whereNull('efaktura_status')
+        $n = $request->user()->invoices()->whereIn('id', $v['ids'])->whereNotIn('status', ['cancelled', 'draft'])->whereNull('efaktura_status')
             ->get()->each(fn (Invoice $i) => $i->update(['efaktura_status' => 'ready']))->count();
 
         return redirect('/e-invoices?tab=ready')->with('success', __('efaktura.created', ['count' => $n]));
@@ -117,7 +117,7 @@ class EInvoiceController extends Controller
         $ok = 0;
         $errors = [];
         // Одбиена е-Фактура не се испраќа повторно со ист број: се сторнира и се издава нова
-        $invoices = $request->user()->invoices()->with(['items.article', 'client', 'related', 'advances.advanceInvoice'])->whereIn('id', $v['ids'])->where('status', '!=', 'cancelled')
+        $invoices = $request->user()->invoices()->with(['items.article', 'client', 'related', 'advances.advanceInvoice'])->whereIn('id', $v['ids'])->whereNotIn('status', ['cancelled', 'draft'])
             ->whereNull('efaktura_id')->orderBy('issue_date')->orderBy('id')->get();
         foreach ($invoices as $n => $invoice) {
             if ($n > 0) {

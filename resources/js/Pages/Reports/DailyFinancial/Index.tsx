@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Card, CardContent } from '@/Components/ui/card';
 import {
@@ -16,6 +15,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber, formatDate } from '@/lib/utils';
 import { Download, Store, Building2 } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface ReportRow {
     code: string;
@@ -120,11 +120,11 @@ export default function DailyFinancialIndex({ rows, totals, type, filters }: Pro
                         <div className="flex flex-wrap items-end gap-3">
                             <div className="space-y-1">
                                 <Label className="text-xs text-gray-500">{t('daily_report.date_from')}</Label>
-                                <Input type="date" value={dateFrom} max={dateTo} onChange={(e) => setDateFrom(e.target.value)} className="w-40 h-9" />
+                                <DateInput value={dateFrom} max={dateTo} onChange={(e) => setDateFrom(e.target.value)} className="w-40 h-9" />
                             </div>
                             <div className="space-y-1">
                                 <Label className="text-xs text-gray-500">{t('daily_report.date_to')}</Label>
-                                <Input type="date" value={dateTo} min={dateFrom} onChange={(e) => setDateTo(e.target.value)} className="w-40 h-9" />
+                                <DateInput value={dateTo} min={dateFrom} onChange={(e) => setDateTo(e.target.value)} className="w-40 h-9" />
                             </div>
                             <Button size="sm" className="h-9" onClick={() => go({})}>{t('daily_report.filter')}</Button>
                             <div className="flex items-center gap-2 ml-auto">

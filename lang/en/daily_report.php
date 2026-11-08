@@ -5,7 +5,7 @@ return [
     'subtitle' => 'Daily article sales',
 
     'retail' => 'ET — retail',
-    'wholesale' => 'MEGT — wholesale',
+    'wholesale' => 'METG — wholesale',
     'retail_hint' => 'Sales from Shopify',
     'wholesale_hint' => 'Sales from invoices',
 

@@ -96,4 +96,8 @@ return [
     'fiscal_report_saved' => 'Daily fiscal report saved',
     'fiscal_report_deleted' => 'Daily fiscal report deleted',
     'purchase_prices_saved' => 'Purchase prices saved.',
+    'invoice_draft_saved' => 'Draft saved. It is not posted — issue it when final.',
+    'invoice_issued' => 'Invoice issued',
+    'invoice_reverted' => 'Invoice reverted to draft',
+    'payment_recorded' => 'Payment recorded',
 ];

@@ -45,6 +45,16 @@ class ObligationsService
             $items[] = $this->item('bank_match', __('books.obligation_bank', ['count' => $toMatch]), null, null, null, '/bank-statements', 'warning');
         }
 
+        // Изводи: ставки на кои им недостасува документ (фискална сметка, фактура, е-ПДД)
+        $missing = \App\Models\BankTransaction::where('user_id', $user->id)->whereNotNull('bank_statement_id')
+            ->where('date', '>=', $today->copy()->subMonths(3))->where('match_status', '!=', 'ignored')->whereNull('document_path')
+            ->with('allocations:id,source_type,source_id,amount')->get()
+            ->filter(fn ($t) => ($c = \App\Services\Bank\DocumentCheck::for($t, (float) $t->allocations->sum('amount'))) && $c['level'] === 'warning')
+            ->count();
+        if ($missing > 0) {
+            $items[] = $this->item('bank_documents', __('bank.obligation_documents', ['count' => $missing]), __('bank.obligation_documents_hint'), null, null, '/bank-statements', 'warning');
+        }
+
         // МПИН: пресметка на плата што не е поднесена (рок 10-ти во наредниот месец)
         foreach (\App\Models\PayrollRun::where('user_id', $user->id)->where('status', 'draft')->get() as $r) {
             $due = Carbon::createFromFormat('Y-m', $r->period)->startOfMonth()->addMonth()->day(10);

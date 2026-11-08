@@ -128,10 +128,16 @@ class StatementParser
 
         // :61:YYMMDD[MMDD]C|D|RC|RD[funds code]amount N…//bank ref, then :86: details
         preg_match_all('/:61:(\d{6})(\d{4})?(R?[CD])[A-Z]?([\d,]+)([^\n]*)(?:\n(?!:)[^\n]*)*(?:\n:86:((?:[^\n]*\n?)(?:(?!:\d{2}[A-Z]?:)[^\n]*\n?)*))?/', $text, $all, PREG_SET_ORDER);
+        $seen = [];
         foreach ($all as $m) {
-            $details = trim(preg_replace('/\s*\n\s*/', ' ', $m[6] ?? ''));
+            $details = $this->joinMt940Lines($m[6] ?? '');
             $credit = in_array($m[3], ['C', 'RD'], true);
             $bankRef = str_contains($m[5], '//') ? trim(explode('//', $m[5], 2)[1]) : null;
+            // Сопствената сметка по „//“ не е повикување на број
+            // ни „0000000000000000“ (банката нема повикување)
+            $refFromBank = $bankRef && !preg_match('/^0+$/', $bankRef)
+                && !str_ends_with(preg_replace('/\D/', '', (string) $result['account']), preg_replace('/\D/', '', $bankRef)) ? $bankRef : null;
+
             // Structured :86: (?20…?32 subfields) used by many banks
             $sub = [];
             if (preg_match_all('/\?(\d{2})([^?]*)/', $details, $sm, PREG_SET_ORDER)) {
@@ -139,17 +145,54 @@ class StatementParser
                     $sub[$s[1]] = trim(($sub[$s[1]] ?? '') . ' ' . $s[2]);
                 }
             }
+            // Ознаки со коси црти (НЛБ и други): /BENM/сметка/BNAME/назив/PRPD/цел/CODE/шифра
+            $tags = $sub ? [] : $this->slashTags($details);
+            $pick = fn (array $keys) => collect($keys)->map(fn ($k) => $tags[$k] ?? null)->first(fn ($v) => $v !== null && $v !== '');
+
+            if ($tags) {
+                $purpose = $pick(['PRPD', 'REMI', 'PURP', 'DESC']);
+                $code = $pick(['CODE']);
+                $name = $pick(['BNAME', 'ONAME', 'ORDN', 'NAME', 'BENN']);
+                $account = $pick(['BENM', 'ORDP', 'ACCT', 'IBAN', 'BACC', 'OACC']);
+                $reference = $pick(['EREF', 'RFB', 'REF', 'PREF']) ?? $this->referenceFrom($purpose) ?? $refFromBank;
+                $taxNumber = $pick(['EDB', 'TAXN', 'TAX']);
+            } elseif ($details === '') {
+                // Без :86: (на пр. девизен извод на НЛБ): останува само референцата од :61:
+                $purpose = trim(preg_replace('/^N[A-Z]{3}/', '', trim($m[5]))) ?: null;
+                $code = null;
+                $name = null;
+                $account = null;
+                $reference = $refFromBank;
+                $taxNumber = null;
+            } else {
+                $purpose = $sub ? trim(implode(' ', array_intersect_key($sub, array_flip(['20', '22', '23', '24', '25'])))) : $details;
+                $code = null;
+                $name = $sub['32'] ?? null;
+                $account = $sub['31'] ?? null;
+                $reference = $sub['21'] ?? $this->referenceFrom($details);
+                $taxNumber = null;
+            }
+
+            // Уникатен ID на ставката: отпечаток од целиот запис (сметка + :61: + :86:).
+            // Ознаката по „//“ не е уникатна кај сите банки — кај НЛБ таму е повикувањето или
+            // дури сопствената сметка, па две различни провизии добиваа ист ID и втората се губеше.
+            $fingerprint = md5(implode('|', [$result['account'], $m[1], $m[3], $m[4], trim($m[5]), $details]));
+            $seen[$fingerprint] = ($seen[$fingerprint] ?? 0) + 1;
+            $externalId = 'mt940:' . $fingerprint . ($seen[$fingerprint] > 1 ? ':' . $seen[$fingerprint] : '');
+
             $result['transactions'][] = [
                 'date' => $date($m[1]),
                 'type' => $credit ? 'income' : 'expense',
                 'amount' => $amount($m[4]),
                 'currency' => $result['currency'],
-                'name' => $sub['32'] ?? null,
-                'account' => $sub['31'] ?? null,
-                'tax_number' => null,
-                'reference' => $sub['21'] ?? $this->referenceFrom($details),
-                'purpose' => $sub ? trim(implode(' ', array_intersect_key($sub, array_flip(['20', '22', '23', '24', '25'])))) : $details,
-                'external_id' => $bankRef ?: md5($m[0]),
+                'name' => $name ?: null,
+                'account' => $account ? preg_replace('/\s+/', '', $account) : null,
+                'tax_number' => $taxNumber ?: null,
+                'reference' => $reference ?: null,
+                'purpose' => trim(($purpose ?: '') . ($code ? " (шифра {$code})" : '')) ?: null,
+                'external_id' => $externalId,
+                // Стари увози го користеа „//“ делот како ID — да не се увезат повторно
+                'legacy_ids' => $bankRef ? [$bankRef] : [],
             ];
         }
         $result['date'] ??= $result['transactions'] ? end($result['transactions'])['date'] : null;
@@ -162,6 +205,11 @@ class StatementParser
         $lines = array_values(array_filter(preg_split('/\r\n|\n|\r/', $text), fn ($l) => trim($l) !== ''));
         $delimiter = substr_count($lines[0] ?? '', ';') >= substr_count($lines[0] ?? '', ',') ? ';' : ',';
         $rows = array_map(fn ($l) => str_getcsv($l, $delimiter, "\"", "\\"), $lines);
+
+        // Извод „за печатење“ (на пр. НЛБ Excel): без колона за датум, износ во одлив / прилив
+        if (!$mapping && ($printed = $this->printedStatement($rows))) {
+            return $printed;
+        }
 
         // Header row: the first row with a date-like and an amount-like column name
         $headerIndex = null;
@@ -280,6 +328,133 @@ class StatementParser
         ];
     }
 
+    /**
+     * Извод во изглед за печатење (НЛБ „Denarski Izvod“ во Excel): заглавие „Р.бр | Примач-Налогодавач |
+     * Банка | Сметка | Износ (одлив / прилив) | Шифра | Опис | Податоци за рекламација“, датумот и
+     * салдата се над / под табелата. „Податоци за рекламација“ е уникатниот број на ставката.
+     */
+    private function printedStatement(array $rows): ?array
+    {
+        $low = fn ($v) => mb_strtolower(trim((string) $v));
+        $h = null;
+        foreach ($rows as $i => $r) {
+            $joined = implode('|', array_map($low, $r));
+            if (preg_match('/примач.{0,3}налогодавач|налогодавач.{0,3}примач/u', $joined) && str_contains($joined, 'износ')) {
+                $h = $i;
+                break;
+            }
+        }
+        if ($h === null) {
+            return null;
+        }
+        $head = array_map($low, $rows[$h]);
+        $sub = array_map($low, $rows[$h + 1] ?? []);
+        $find = function (array $cells, string $re) {
+            foreach ($cells as $i => $v) {
+                if (preg_match($re, $v)) {
+                    return $i;
+                }
+            }
+            return null;
+        };
+        $out = $find($sub, '/^одлив/u');
+        $in = $find($sub, '/^прилив/u');
+        if ($out === null || $in === null) {
+            return null;
+        }
+        $col = ['rb' => $find($head, '/^р\.?\s*бр/u') ?? 0, 'name' => $find($head, '/примач|налогодавач/u'), 'account' => $find($head, '/^сметка/u'), 'code' => $find($head, '/шифра/u'),
+            'purpose' => $find($head, '/^опис|цел/u'), 'id' => $find($head, '/рекламац/u')];
+
+        $num = function ($v) {
+            $v = trim((string) $v);
+            if ($v === '') {
+                return 0.0;
+            }
+            $v = preg_match('/,\d{1,2}$/', $v) ? str_replace(['.', ' ', ','], ['', '', '.'], $v) : str_replace([',', ' '], '', $v);
+
+            return (float) $v;
+        };
+
+        // Над табелата: број на извод, датум, сметка, стара / нова состојба
+        $meta = ['number' => null, 'date' => null, 'account' => null, 'opening' => null, 'closing' => null];
+        foreach ($rows as $i => $r) {
+            $cells = array_values(array_filter(array_map(fn ($v) => trim((string) $v), $r), fn ($v) => $v !== ''));
+            $first = mb_strtolower($cells[0] ?? '');
+            if (!$meta['number'] && str_contains($first, 'извод') && isset($cells[1])) {
+                $meta['number'] = $cells[1];
+            }
+            if (!$meta['date']) {
+                foreach ($cells as $c) {
+                    if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/', $c, $d)) {
+                        $meta['date'] = "{$d[3]}-{$d[2]}-{$d[1]}";
+                        break;
+                    }
+                }
+            }
+            if (!$meta['account'] && $first === 'сметка' && isset($cells[1])) {
+                $meta['account'] = preg_replace('/[^0-9A-Z]/', '', strtoupper($cells[1]));
+            }
+            if (preg_match('/стара состојба/u', $first) && $i > $h && isset($cells[1])) {
+                $meta['opening'] = $num($cells[1]);
+            }
+            if (preg_match('/нова состојба/u', $first) && $i > $h && isset($cells[1])) {
+                $meta['closing'] = $num($cells[1]);
+            }
+        }
+
+        $transactions = [];
+        foreach (array_slice($rows, $h + 2) as $r) {
+            $rb = trim((string) ($r[$col['rb']] ?? ''));
+            $name = $col['name'] !== null ? trim((string) ($r[$col['name']] ?? '')) : '';
+            // Ред со податоци: редниот број е број, а називот не е број (го прескокнува редот „1 2 3 4…“)
+            if (!preg_match('/^\d+$/', $rb) || $name === '' || preg_match('/^\d+$/', $name)) {
+                continue;
+            }
+            $signed = $num($r[$in] ?? 0) - $num($r[$out] ?? 0);
+            if (abs($signed) < 0.005) {
+                continue;
+            }
+            $purpose = $col['purpose'] !== null ? trim((string) ($r[$col['purpose']] ?? '')) : '';
+            // „…/з/16030170/о/16030170“ = повикување на број за задолжување / одобрување
+            $reference = null;
+            if (preg_match('~/з/([^/]*)/о/([^/\s]*)\s*$~u', $purpose, $ref)) {
+                $reference = ($signed > 0 ? $ref[2] : $ref[1]) ?: ($ref[1] ?: $ref[2]);
+                $purpose = trim(preg_replace('~/з/[^/]*/о/[^/\s]*\s*$~u', '', $purpose));
+            } elseif (preg_match('~/з/([^/\s]+)\s*$~u', $purpose, $ref)) {
+                $reference = $ref[1];
+                $purpose = trim(preg_replace('~/з/[^/\s]+\s*$~u', '', $purpose));
+            }
+            // сопствената сметка (без „MK07“ префиксот) не е повикување
+            if ($reference && $meta['account'] && str_ends_with(preg_replace('/\D/', '', $meta['account']), preg_replace('/\D/', '', $reference))) {
+                $reference = null;
+            }
+            $code = $col['code'] !== null ? trim((string) ($r[$col['code']] ?? '')) : '';
+            $transactions[] = [
+                'date' => $meta['date'] ?? now()->toDateString(),
+                'type' => $signed > 0 ? 'income' : 'expense',
+                'amount' => abs($signed),
+                'currency' => null,
+                'name' => $name,
+                'account' => $col['account'] !== null ? (preg_replace('/[^0-9A-Z]/', '', strtoupper((string) ($r[$col['account']] ?? ''))) ?: null) : null,
+                'tax_number' => null,
+                'reference' => $reference ?: $this->referenceFrom($purpose),
+                'purpose' => trim($purpose . ($code !== '' ? " (шифра {$code})" : '')) ?: null,
+                'external_id' => $col['id'] !== null ? (trim((string) ($r[$col['id']] ?? '')) ?: null) : null,
+            ];
+        }
+
+        return [
+            'csv' => null,
+            'number' => $meta['number'],
+            'date' => $meta['date'],
+            'currency' => null,
+            'account' => $meta['account'],
+            'opening' => $meta['opening'],
+            'closing' => $meta['closing'],
+            'transactions' => $transactions,
+        ];
+    }
+
     private function csvTable(array $rows, int $headerIndex, array $mapping): array
     {
         $headers = array_map(fn ($h) => trim((string) $h), $rows[$headerIndex] ?? []);
@@ -301,7 +476,11 @@ class StatementParser
     /** Excel / OpenDocument sheet → semicolon CSV, so it goes through the CSV reader */
     public static function spreadsheetToCsv(string $path): string
     {
-        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet();
+        // Банките често оставаат празен активен лист („Sheet2“) — се зема листот со најмногу податоци
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+        $sheet = collect($book->getAllSheets())
+            ->sortByDesc(fn ($ws) => count(array_filter($ws->toArray(null, true, true, false), fn ($r) => array_filter($r, fn ($v) => $v !== null && $v !== '') !== [])))
+            ->first() ?? $book->getActiveSheet();
         $out = fopen('php://temp', 'r+');
         foreach ($sheet->toArray(null, true, true, false) as $row) {
             if (array_filter($row, fn ($v) => $v !== null && $v !== '') === []) {
@@ -321,6 +500,39 @@ class StatementParser
             return $m[1];
         }
         return null;
+    }
+
+    /**
+     * :86: редовите се кршат на фиксна ширина (65 знаци) и среде збор. Полн ред се спојува
+     * без празно место („Дн“ + „евна“ = „Дневна“), пократок ред со празно место.
+     */
+    private function joinMt940Lines(string $block): string
+    {
+        $lines = array_values(array_filter(explode("\n", str_replace("\r", '', $block)), fn ($l) => $l !== ''));
+        $out = '';
+        foreach ($lines as $i => $line) {
+            if ($i > 0) {
+                $out .= mb_strlen($lines[$i - 1]) >= 65 ? '' : ' ';
+            }
+            $out .= $line;
+        }
+
+        return trim(preg_replace('/[ \t]+/', ' ', $out));
+    }
+
+    /** /TAG/вредност/TAG/вредност… → ['TAG' => 'вредност'] (само ознаки со големи латинични букви) */
+    private function slashTags(string $details): array
+    {
+        if (!preg_match('~^/[A-Z]{3,5}/~', $details)) {
+            return [];
+        }
+        $parts = preg_split('~/([A-Z]{3,5})/~', $details, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $tags = [];
+        for ($i = 1; $i < count($parts) - 1; $i += 2) {
+            $tags[$parts[$i]] = trim(($tags[$parts[$i]] ?? '') . ' ' . trim($parts[$i + 1], " /"));
+        }
+
+        return $tags;
     }
 
     private function toUtf8(string $s): string

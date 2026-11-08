@@ -212,7 +212,7 @@ return [
     'receipt_number' => 'Број на приемница',
     'receipt_date' => 'Датум',
     'receipt_notes' => 'Забелешка',
-    'receipt_notes_placeholder' => 'Добавувач, број на документ...',
+    'receipt_notes_placeholder' => 'Белешка за приемницата (опционално)',
     'cost_price' => 'Набавна цена',
     'selling_price' => 'Продажна цена',
     'line_total' => 'Вкупно',
@@ -321,4 +321,9 @@ return [
     'components_separate' => 'Поединечно',
     'bundle_price_desc' => 'Цена на пакетот без ДДВ.',
     'bundle_vs_separate' => 'Во однос на поединечните цени',
+    'supplier_required' => 'Изберете добавувач (или внесете нов).',
+    'select_supplier' => 'Изберете добавувач…',
+    'no_suppliers' => 'Нема добавувачи — внесете нов',
+    'supplier_document' => 'Бр. документ од добавувач',
+    'supplier_document_placeholder' => 'на пр. 245/2026',
 ];

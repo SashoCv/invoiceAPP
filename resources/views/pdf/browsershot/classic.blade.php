@@ -96,7 +96,7 @@
                 @endphp
                 <tr class="{{ $index % 2 === 1 ? 'bg-gray-50' : 'bg-white' }}">
                     <td class="px-4 py-3 text-sm border-b border-gray-200">{{ $item->code ? '[' . $item->code . '] ' : '' }}{{ $item->description }}</td>
-                    <td class="px-4 py-3 text-sm text-right border-b border-gray-200">{{ number_format($item->quantity, 2, ',', ' ') }}</td>
+                    <td class="px-4 py-3 text-sm text-right border-b border-gray-200">{{ doc_qty($item) }}</td>
                     <td class="px-4 py-3 text-sm text-right border-b border-gray-200">{{ number_format($item->unit_price, 2, ',', ' ') }}</td>
                     <td class="px-4 py-3 text-sm text-right border-b border-gray-200">{{ number_format($item->discount, 0) }}%</td>
                     @if($showAdditionalDiscount)<td class="px-4 py-3 text-sm text-right border-b border-gray-200">{{ ($item->additional_discount ?? 0) > 0 ? number_format($item->additional_discount, 0) . '%' : '-' }}</td>@endif
@@ -159,6 +159,7 @@
     @endif
 
     {{-- Notes --}}
+    @include('pdf.partials.legal')
     @include('pdf.partials.foreign')
     @include('pdf.partials.efaktura')
     @if($notes)

@@ -30,6 +30,7 @@ class InvoiceController extends Controller implements HasMiddleware
             new Middleware('subscribed', only: [
                 'create', 'store', 'edit', 'update', 'destroy',
                 'duplicate', 'updateStatus', 'send', 'storno', 'createNote', 'storeNote', 'createAdvance', 'storeAdvance',
+                'issue', 'revertToDraft', 'recordPayment', 'restore', 'forceDelete',
             ]),
         ];
     }
@@ -165,6 +166,7 @@ class InvoiceController extends Controller implements HasMiddleware
             'nextSequence' => $nextSequence,
             'advances' => $this->documents->openAdvances($request->user()),
             'costCenters' => $this->costCenters($request),
+            'rates' => $this->rates(),
         ]);
     }
 
@@ -172,33 +174,12 @@ class InvoiceController extends Controller implements HasMiddleware
     {
         $issueDate = \Carbon\Carbon::parse($request->issue_date);
         $invoiceYear = (int) $issueDate->year;
+        $issue = $request->input('action') !== 'draft';
 
-        $validated = $request->validate([
-            'client_id' => ['required', 'exists:clients,id'],
-            'branch_id' => ['nullable', 'exists:client_branches,id'],
-            'currency' => ['required', 'in:MKD,EUR,USD'],
-            'issue_date' => ['required', 'date'],
-            'due_date' => ['required', 'date', 'after_or_equal:issue_date'],
-            'invoice_prefix' => ['nullable', 'string', 'max:20'],
-            'invoice_sequence' => ['required', 'integer', 'min:1'],
-            'notes' => ['nullable', 'string'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.description' => ['required', 'string'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
-            'items.*.tax_rate' => ['required', 'numeric', 'min:0', 'max:100'],
-            'items.*.discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'items.*.additional_discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'items.*.code' => ['nullable', 'string', 'max:255'],
-            'items.*.article_id' => ['required_without:items.*.bundle_id', 'nullable', 'exists:articles,id'],
-            'items.*.bundle_id' => ['required_without:items.*.article_id', 'nullable', 'exists:bundles,id'],
-            'vat_regime' => ['nullable', 'in:standard,reverse_construction,reverse_waste'],
-            'cost_center_id' => ['nullable', 'integer'],
-            'advance_ids' => ['nullable', 'array'],
-            'advance_ids.*' => ['integer'],
-            'language' => ['nullable', 'in:mk,en,mk_en'],
-            'vat_exemption' => ['nullable', 'in:export_goods,foreign_services'],
-        ]);
+        $validated = $request->validate($this->rules($request), $this->messages());
+        if ($issue && ($error = $this->lockedPeriodError($request, $validated['issue_date']))) {
+            return back()->withInput()->withErrors(['issue_date' => $error]);
+        }
         $validated = $this->foreign($request, $validated);
 
         if ($error = $this->vatError($request, $validated)) {
@@ -228,6 +209,7 @@ class InvoiceController extends Controller implements HasMiddleware
                 'branch_id' => $validated['branch_id'] ?? null,
                 'currency' => $validated['currency'],
                 'issue_date' => $validated['issue_date'],
+                'supply_date' => $validated['supply_date'] ?? $validated['issue_date'],
                 'due_date' => $validated['due_date'],
                 'tax_rate' => 0,
                 'notes' => $validated['notes'],
@@ -235,7 +217,9 @@ class InvoiceController extends Controller implements HasMiddleware
                 'language' => $validated['language'],
                 'vat_exemption' => $validated['vat_exemption'],
                 'cost_center_id' => $this->costCenterId($request, $validated),
-                'status' => 'draft',
+                // „Издади“ = издадена фактура; „Зачувај нацрт“ = не се книжи, не влегува во ДДВ и залиха
+                'status' => $issue ? 'sent' : 'draft',
+                'issued_at' => $issue ? now() : null,
                 'subtotal' => 0,
                 'tax_amount' => 0,
                 'total' => 0,
@@ -263,13 +247,19 @@ class InvoiceController extends Controller implements HasMiddleware
         }
 
         $invoice->load('items');
-        $this->documents->deductStock($invoice);
         $invoice->calculateTotals();
 
         // Аванси одбиени во оваа (конечна) фактура
         if (!empty($validated['advance_ids'])) {
             $this->documents->applyAdvances($request->user(), $invoice, $validated['advance_ids']);
         }
+
+        if (!$issue) {
+            return redirect()->route('invoices.show', $invoice)->with('success', __('toast.invoice_draft_saved'));
+        }
+
+        // Залихата се намалува дури при издавање
+        $this->documents->deductStock($invoice);
 
         return $this->afterIssue($request, $invoice, __('toast.invoice_created'));
     }
@@ -304,6 +294,9 @@ class InvoiceController extends Controller implements HasMiddleware
             'invoice' => $invoice,
             'locked' => $invoice->isLocked(),
             'payable' => $invoice->payable,
+            'openAmount' => $invoice->isDraft() ? 0 : app(\App\Services\Accounting\PaymentService::class)->openAmount($invoice),
+            // null = може да се врати во нацрт; инаку причина зошто не
+            'revertBlocker' => $invoice->isDraft() ? null : $invoice->revertBlocker(),
             'stornoReasons' => collect(Invoice::STORNO_REASONS)->map(fn ($c) => ['code' => $c, 'label' => __("documents.reason_{$c}")]),
         ]);
     }
@@ -311,8 +304,8 @@ class InvoiceController extends Controller implements HasMiddleware
     public function edit(Invoice $invoice, Request $request): Response|RedirectResponse
     {
         $this->authorize('update', $invoice);
-        if ($invoice->isLocked()) {
-            return redirect()->route('invoices.show', $invoice)->with('error', __('documents.locked'));
+        if (!$invoice->isDraft()) {
+            return redirect()->route('invoices.show', $invoice)->with('error', __('documents.issued_locked'));
         }
 
         $clients = $request->user()->clients()->with('branches')->orderBy('company')->orderBy('name')->get();
@@ -327,50 +320,30 @@ class InvoiceController extends Controller implements HasMiddleware
             'bundles' => $bundles,
             'advances' => $this->documents->openAdvances($request->user(), null, $invoice->id),
             'costCenters' => $this->costCenters($request),
+            'rates' => $this->rates(),
         ]);
     }
 
     public function update(Request $request, Invoice $invoice): RedirectResponse
     {
         $this->authorize('update', $invoice);
-        if ($invoice->isLocked() || $invoice->document_type !== 'invoice') {
-            return redirect()->route('invoices.show', $invoice)->with('error', __('documents.locked'));
+        // Се менува само нацрт; издадената фактура се исправа со сторно или книжно одобрение/задолжение
+        if (!$invoice->isDraft() || $invoice->document_type !== 'invoice') {
+            return redirect()->route('invoices.show', $invoice)->with('error', __('documents.issued_locked'));
         }
 
         $issueDate = \Carbon\Carbon::parse($request->issue_date);
         $invoiceYear = (int) $issueDate->year;
+        $issue = $request->input('action') === 'issue';
 
-        $validated = $request->validate([
-            'client_id' => ['required', 'exists:clients,id'],
-            'branch_id' => ['nullable', 'exists:client_branches,id'],
-            'currency' => ['required', 'in:MKD,EUR,USD'],
-            'issue_date' => ['required', 'date'],
-            'due_date' => ['required', 'date', 'after_or_equal:issue_date'],
-            'invoice_prefix' => ['nullable', 'string', 'max:20'],
-            'invoice_sequence' => ['required', 'integer', 'min:1'],
-            'notes' => ['nullable', 'string'],
-            'status' => ['required', 'in:draft,sent,unpaid,paid,overdue,cancelled'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.description' => ['required', 'string'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
-            'items.*.tax_rate' => ['required', 'numeric', 'min:0', 'max:100'],
-            'items.*.discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'items.*.additional_discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'items.*.code' => ['nullable', 'string', 'max:255'],
-            'items.*.article_id' => ['required_without:items.*.bundle_id', 'nullable', 'exists:articles,id'],
-            'items.*.bundle_id' => ['required_without:items.*.article_id', 'nullable', 'exists:bundles,id'],
-            'vat_regime' => ['nullable', 'in:standard,reverse_construction,reverse_waste'],
-            'cost_center_id' => ['nullable', 'integer'],
-            'advance_ids' => ['nullable', 'array'],
-            'advance_ids.*' => ['integer'],
-            'language' => ['nullable', 'in:mk,en,mk_en'],
-            'vat_exemption' => ['nullable', 'in:export_goods,foreign_services'],
-        ]);
+        $validated = $request->validate($this->rules($request, $invoice), $this->messages());
         $validated = $this->foreign($request, $validated);
 
         if ($error = $this->vatError($request, $validated)) {
             return back()->withInput()->withErrors($error);
+        }
+        if ($issue && ($error = $this->lockedPeriodError($request, $validated['issue_date']))) {
+            return back()->withInput()->withErrors(['issue_date' => $error]);
         }
 
         // Check for duplicate sequence number (excluding current invoice)
@@ -387,32 +360,25 @@ class InvoiceController extends Controller implements HasMiddleware
             ]);
         }
 
-        // Restore stock from old items before replacing (a cancelled invoice already gave its stock back)
-        $wasCancelled = $invoice->status === 'cancelled';
-        if (!$wasCancelled) {
-            $this->documents->restoreStock($invoice);
-        }
-
         $invoice->update([
             'invoice_number' => Invoice::formatInvoiceNumber($validated['invoice_prefix'] ?? null, $invoiceYear, $validated['invoice_sequence']),
             'client_id' => $validated['client_id'],
             'branch_id' => $validated['branch_id'] ?? null,
             'currency' => $validated['currency'],
             'issue_date' => $validated['issue_date'],
+            'supply_date' => $validated['supply_date'] ?? $validated['issue_date'],
             'due_date' => $validated['due_date'],
             'invoice_prefix' => $validated['invoice_prefix'],
             'invoice_sequence' => $validated['invoice_sequence'],
             'invoice_year' => $invoiceYear,
             'notes' => $validated['notes'],
-            'status' => $validated['status'],
-            'paid_date' => $validated['status'] === 'paid' ? now() : null,
             'vat_regime' => $validated['vat_regime'] ?? 'standard',
             'language' => $validated['language'],
             'vat_exemption' => $validated['vat_exemption'],
             'cost_center_id' => $this->costCenterId($request, $validated),
         ]);
 
-        // Delete old items and create new ones
+        // Нацртот нема движење на залиха: ставките само се заменуваат
         $invoice->items()->delete();
 
         $reverse = str_starts_with($validated['vat_regime'] ?? 'standard', 'reverse');
@@ -431,28 +397,94 @@ class InvoiceController extends Controller implements HasMiddleware
         }
 
         $invoice->load('items');
+        $invoice->calculateTotals();
+        $this->documents->applyAdvances($request->user(), $invoice, $validated['advance_ids'] ?? []);
 
-        // A cancelled invoice is not a stock output
-        if ($validated['status'] !== 'cancelled') {
-            $this->documents->deductStock($invoice);
+        if ($issue) {
+            return $this->issueInvoice($request, $invoice);
         }
 
-        $invoice->calculateTotals();
-        $this->documents->applyAdvances($request->user(), $invoice, $validated['status'] === 'cancelled' ? [] : ($validated['advance_ids'] ?? []));
+        return redirect()->route('invoices.show', $invoice)->with('success', __('toast.invoice_draft_saved'));
+    }
 
-        return redirect()->route('invoices.show', $invoice)->with('success', __('toast.invoice_updated'));
+    /** „Издади“: нацртот станува фактура — се книжи, влегува во ДДВ и ја намалува залихата. */
+    public function issue(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+        if (!$invoice->isDraft()) {
+            return back()->with('error', __('documents.already_issued'));
+        }
+        if ($error = $this->lockedPeriodError($request, $invoice->issue_date->toDateString())) {
+            return back()->with('error', $error);
+        }
+        $invoice->load('items');
+        if ($invoice->items->isEmpty()) {
+            return back()->with('error', __('documents.issue_no_items'));
+        }
+
+        return $this->issueInvoice($request, $invoice);
+    }
+
+    private function issueInvoice(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $invoice->forceFill(['status' => 'sent', 'issued_at' => $invoice->issued_at ?? now()])->save();
+        $this->documents->deductStock($invoice->load('items'));
+
+        return $this->afterIssue($request, $invoice, __('toast.invoice_issued'));
+    }
+
+    /**
+     * „Врати во нацрт“: само додека фактурата не излегла од програмата
+     * (нема е-Фактура, плаќања, поврзани документи, периодот е отворен).
+     */
+    public function revertToDraft(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+        if ($reason = $invoice->revertBlocker()) {
+            return back()->with('error', $reason);
+        }
+        $this->documents->restoreStock($invoice->load('items'));
+        // issued_at останува: фактура што еднаш била издадена не смее трајно да се избрише
+        $invoice->forceFill(['status' => 'draft', 'paid_date' => null])->save();
+
+        return back()->with('success', __('toast.invoice_reverted'));
+    }
+
+    /** Евидентирај плаќање (делумно или целосно) — рачна наплата без банкарски извод. */
+    public function recordPayment(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+        if ($invoice->isDraft() || $invoice->status === 'cancelled') {
+            return back()->with('error', __('documents.payment_not_issued'));
+        }
+        $payments = app(\App\Services\Accounting\PaymentService::class);
+        $open = $payments->openAmount($invoice);
+        $v = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:' . max($open, 0.01)],
+            'date' => ['required', 'date'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ], [
+            'amount.max' => __('documents.payment_over_open', ['open' => number_format($open, 2, ',', '.')]),
+        ]);
+        if ($error = $this->lockedPeriodError($request, $v['date'])) {
+            return back()->with('error', $error);
+        }
+        $payments->allocate($request->user()->id, $invoice, (float) $v['amount'], $v['date'], null, 'manual', $v['note'] ?? null);
+
+        return back()->with('success', __('toast.payment_recorded'));
     }
 
     public function destroy(Invoice $invoice): RedirectResponse
     {
         $this->authorize('delete', $invoice);
+        // Се брише само нацрт; издадена фактура се сторнира (бројот мора да остане во евиденцијата)
+        if (!$invoice->isDraft()) {
+            return redirect()->route('invoices.show', $invoice)->with('error', __('documents.issued_delete'));
+        }
         if ($invoice->isLocked() || $invoice->relatedDocuments()->exists() || $invoice->advanceUsages()->exists()) {
             return redirect()->route('invoices.show', $invoice)->with('error', __('documents.locked_delete'));
         }
 
-        if ($invoice->status !== 'cancelled') {
-            $this->documents->restoreStock($invoice);
-        }
         $this->documents->clearAdvances($invoice);
         // Пребивањата на книжно одобрение со основната фактура
         app(\App\Services\Accounting\PaymentService::class)->removeForSource($invoice);
@@ -486,44 +518,47 @@ class InvoiceController extends Controller implements HasMiddleware
             'isDuplicate' => true,
             'advances' => $this->documents->openAdvances($request->user()),
             'costCenters' => $this->costCenters($request),
+            'rates' => $this->rates(),
         ]);
     }
 
+    /**
+     * Брза промена на статус од листата/деталите.
+     * Нацрт → „Издадена“ оди преку issue(); откажување на издадена = сторно; „неплатена“ не постои
+     * (статусот се пресметува од плаќањата). Останува: рачно „платена“ и враќање од „платена“.
+     */
     public function updateStatus(Request $request, Invoice $invoice): RedirectResponse
     {
         $this->authorize('update', $invoice);
 
         $validated = $request->validate([
-            'status' => ['required', 'in:draft,sent,unpaid,paid,overdue,cancelled'],
+            'status' => ['required', 'in:sent,paid,cancelled'],
         ]);
-        // Испратена е-Фактура не се откажува: се сторнира
-        if ($validated['status'] === 'cancelled' && ($invoice->isLocked() || $invoice->document_type !== 'invoice')) {
-            return back()->with('error', __('documents.cancel_use_storno'));
+
+        if ($validated['status'] === 'cancelled') {
+            // Нацрт може да се откаже (не е книжен); издадена фактура само сторно
+            if (!$invoice->isDraft()) {
+                return back()->with('error', __('documents.cancel_use_storno'));
+            }
+            $invoice->update(['status' => 'cancelled']);
+
+            return back()->with('success', __('toast.invoice_updated'));
         }
 
-        $wasCancelled = $invoice->status === 'cancelled';
-        $isCancelled = $validated['status'] === 'cancelled';
+        if ($invoice->isDraft()) {
+            return $this->issue($request, $invoice);
+        }
+        if ($invoice->status === 'cancelled') {
+            return back()->with('error', __('documents.cancelled_locked'));
+        }
 
-        $wasPaid = $invoice->status === 'paid';
-        $invoice->update([
-            'status' => $validated['status'],
-            'paid_date' => $validated['status'] === 'paid' ? now() : null,
-        ]);
-
-        // „Платено“ by hand = a manual payment of what is still open; leaving „платено“ removes it
         $payments = app(\App\Services\Accounting\PaymentService::class);
+        $wasPaid = $invoice->status === 'paid';
         if ($validated['status'] === 'paid' && !$wasPaid) {
+            // „Платена“ рачно = рачно плаќање на целиот отворен износ
             $payments->setPaidManually($request->user()->id, $invoice, true);
-        } elseif ($wasPaid && $validated['status'] !== 'paid') {
+        } elseif ($wasPaid && $validated['status'] === 'sent') {
             $payments->setPaidManually($request->user()->id, $invoice, false);
-            $invoice->forceFill(['status' => $validated['status']])->saveQuietly();
-        }
-
-        // Cancelling gives the stock back; un-cancelling takes it out again
-        if (!$wasCancelled && $isCancelled) {
-            $this->documents->restoreStock($invoice);
-        } elseif ($wasCancelled && !$isCancelled) {
-            $this->documents->deductStock($invoice);
         }
 
         return back()->with('success', __('toast.invoice_updated'));
@@ -569,8 +604,8 @@ class InvoiceController extends Controller implements HasMiddleware
 
         $invoice->restore();
 
-        // Deleting gave the stock back, so take it out again
-        if ($invoice->status !== 'cancelled') {
+        // Deleting gave the stock back, so take it out again (a draft never had stock out)
+        if (!in_array($invoice->status, ['cancelled', 'draft'], true)) {
             $this->documents->deductStock($invoice);
         }
 
@@ -582,6 +617,11 @@ class InvoiceController extends Controller implements HasMiddleware
         $invoice = Invoice::onlyTrashed()
             ->where('user_id', $request->user()->id)
             ->findOrFail($id);
+
+        // Трајно се брише само нацрт што никогаш не бил издаден; издадените се чуваат (ЗДДВ чл. 56)
+        if (!$invoice->isDraft() || $invoice->issued_at || $invoice->efaktura_id) {
+            return back()->with('error', __('documents.force_delete_issued'));
+        }
 
         $invoice->items()->delete();
         $invoice->forceDelete();
@@ -689,7 +729,7 @@ class InvoiceController extends Controller implements HasMiddleware
             'items' => ['required', 'array', 'min:1'],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.code' => ['nullable', 'string', 'max:255'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'items.*.tax_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -788,4 +828,77 @@ class InvoiceController extends Controller implements HasMiddleware
 
         return $id && \App\Models\CostCenter::where('user_id', $request->user()->id)->whereKey($id)->exists() ? (int) $id : null;
     }
+
+    /**
+     * Правила за фактура (нова и уреди). Клиентот, филијалата, артиклите и пакетите мора да
+     * припаѓаат на најавената фирма — инаку туѓа фирма би можела да ја смени нечија залиха.
+     */
+    private function rules(Request $request, ?Invoice $invoice = null): array
+    {
+        $uid = $request->user()->id;
+        $clientId = (int) $request->input('client_id');
+
+        return [
+            'client_id' => ['required', \Illuminate\Validation\Rule::exists('clients', 'id')->where('user_id', $uid)->whereNull('deleted_at')],
+            'branch_id' => ['nullable', \Illuminate\Validation\Rule::exists('client_branches', 'id')->where('client_id', $clientId)],
+            'currency' => ['required', 'in:MKD,EUR,USD'],
+            'issue_date' => ['required', 'date'],
+            // Датум на промет (ЗДДВ чл. 53 ст. 10 т. 4); празно = датумот на издавање
+            'supply_date' => ['nullable', 'date'],
+            'due_date' => ['required', 'date', 'after_or_equal:issue_date'],
+            'invoice_prefix' => ['nullable', 'string', 'max:20'],
+            'invoice_sequence' => ['required', 'integer', 'min:1'],
+            'notes' => ['nullable', 'string'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.description' => ['required', 'string'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            // Само законските стапки: 18 / 10 / 5 / 0 %
+            'items.*.tax_rate' => ['required', 'numeric', function ($attribute, $value, $fail) {
+                if (!in_array((float) $value, [0.0, 5.0, 10.0, 18.0], true)) {
+                    $fail(__('invoices.item_tax_rate_in'));
+                }
+            }],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'items.*.additional_discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'items.*.code' => ['nullable', 'string', 'max:255'],
+            'items.*.article_id' => ['required_without:items.*.bundle_id', 'nullable', \Illuminate\Validation\Rule::exists('articles', 'id')->where('user_id', $uid)],
+            'items.*.bundle_id' => ['required_without:items.*.article_id', 'nullable', \Illuminate\Validation\Rule::exists('bundles', 'id')->where('user_id', $uid)],
+            'vat_regime' => ['nullable', 'in:standard,reverse_construction,reverse_waste'],
+            'cost_center_id' => ['nullable', 'integer'],
+            'advance_ids' => ['nullable', 'array'],
+            'advance_ids.*' => ['integer'],
+            'language' => ['nullable', 'in:mk,en,mk_en'],
+            'vat_exemption' => ['nullable', 'in:export_goods,foreign_services'],
+        ];
+    }
+
+    /** Разбирливи пораки за ставките („Ставка 2: изберете артикл“) */
+    private function messages(): array
+    {
+        return [
+            'items.*.article_id.required_without' => __('invoices.item_article_required'),
+            'items.*.bundle_id.required_without' => __('invoices.item_article_required'),
+            'items.*.description.required' => __('invoices.item_article_required'),
+            'items.*.quantity.min' => __('invoices.item_quantity_min'),
+            'items.*.quantity.required' => __('invoices.item_quantity_min'),
+            'items.min' => __('invoices.items_required'),
+            'items.required' => __('invoices.items_required'),
+        ];
+    }
+
+    /** Последни курсеви на НБРМ (средни) за денарска противвредност и конверзија на цени во формата. */
+    private function rates(): array
+    {
+        $out = [];
+        foreach (['EUR', 'USD'] as $code) {
+            $rate = \App\Models\ExchangeRate::where('currency_code', $code)->where('date', '<=', now()->toDateString())->orderByDesc('date')->first();
+            if ($rate) {
+                $out[$code] = ['rate' => round((float) $rate->rate / max((int) $rate->unit, 1), 6), 'date' => $rate->date->format('d.m.Y')];
+            }
+        }
+
+        return $out;
+    }
 }
+

@@ -3,7 +3,6 @@ import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import {
     Table,
@@ -24,6 +23,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber } from '@/lib/utils';
 import { ShoppingBag, Eye, Package } from 'lucide-react';
 import type { PaginatedData } from '@/types';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface ShopifyOrderData {
     id: number;
@@ -99,11 +99,11 @@ export default function Orders({ orders, filters }: Props) {
                         <div className="flex flex-wrap items-end gap-4">
                             <div>
                                 <Label className="text-sm">{t('profitability.from')}</Label>
-                                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-[160px] mt-1" />
+                                <DateInput value={from} onChange={(e) => setFrom(e.target.value)} className="w-[160px] mt-1" />
                             </div>
                             <div>
                                 <Label className="text-sm">{t('profitability.to')}</Label>
-                                <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-[160px] mt-1" />
+                                <DateInput value={to} onChange={(e) => setTo(e.target.value)} className="w-[160px] mt-1" />
                             </div>
                             <div>
                                 <Label className="text-sm">{t('shopify.financial_status')}</Label>

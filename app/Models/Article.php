@@ -33,7 +33,7 @@ class Article extends Model
         'tax_rate' => 'decimal:2',
         'is_active' => 'boolean',
         'track_inventory' => 'boolean',
-        'stock_quantity' => 'decimal:2',
+        'stock_quantity' => 'decimal:3',
         'low_stock_threshold' => 'decimal:2',
     ];
 

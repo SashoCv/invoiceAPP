@@ -87,10 +87,10 @@ class GoodsIssueController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'date' => ['required', 'date'],
             'notes' => ['nullable', 'string'],
-            'client_id' => ['nullable', 'exists:clients,id'],
+            'client_id' => ['nullable', \Illuminate\Validation\Rule::exists('clients', 'id')->where('user_id', $request->user()->id)],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.article_id' => ['required', 'exists:articles,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.article_id' => ['required', \Illuminate\Validation\Rule::exists('articles', 'id')->where('user_id', $request->user()->id)],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
         ]);
 
         $user = $request->user();
@@ -190,10 +190,10 @@ class GoodsIssueController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'date' => ['required', 'date'],
             'notes' => ['nullable', 'string'],
-            'client_id' => ['nullable', 'exists:clients,id'],
+            'client_id' => ['nullable', \Illuminate\Validation\Rule::exists('clients', 'id')->where('user_id', $request->user()->id)],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.article_id' => ['required', 'exists:articles,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.article_id' => ['required', \Illuminate\Validation\Rule::exists('articles', 'id')->where('user_id', $request->user()->id)],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
         ]);
 
         $user = $request->user();

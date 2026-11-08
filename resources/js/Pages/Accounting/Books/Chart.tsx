@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Com
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate } from '@/lib/utils';
 import { RefreshCw } from 'lucide-react';
+import { DateInput } from '@/Components/ui/date-input';
 
 interface Account { id: number; code: string; name: string; class: number; group_code: string; is_custom: boolean }
 interface Props {
@@ -95,11 +96,11 @@ export default function Chart({ accounts, meta, mapping, defaults, settings }: P
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <Label>{t('books.books_from')}</Label>
-                                    <Input type="date" className="mt-1" value={settingsForm.data.books_from} onChange={(e) => settingsForm.setData('books_from', e.target.value)} />
+                                    <DateInput className="mt-1" value={settingsForm.data.books_from} onChange={(e) => settingsForm.setData('books_from', e.target.value)} />
                                 </div>
                                 <div>
                                     <Label>{t('books.locked_until')}</Label>
-                                    <Input type="date" className="mt-1" value={settingsForm.data.locked_until} onChange={(e) => settingsForm.setData('locked_until', e.target.value)} />
+                                    <DateInput className="mt-1" value={settingsForm.data.locked_until} onChange={(e) => settingsForm.setData('locked_until', e.target.value)} />
                                 </div>
                                 <p className="col-span-2 text-xs text-gray-500">{t('books.books_from_hint')} {t('books.locked_until_hint')}</p>
                             </div>

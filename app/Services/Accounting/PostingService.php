@@ -164,7 +164,7 @@ class PostingService
     private function invoices(User $user): array
     {
         $out = [];
-        foreach ($user->invoices()->with(['client:id,name,company,is_foreign', 'advances.advanceInvoice:id,issue_date,invoice_number'])->where('status', '!=', 'cancelled')
+        foreach ($user->invoices()->with(['client:id,name,company,is_foreign', 'advances.advanceInvoice:id,issue_date,invoice_number'])->whereNotIn('status', ['cancelled', 'draft'])
             ->get(['id', 'client_id', 'invoice_number', 'issue_date', 'currency', 'total', 'tax_amount', 'document_type', 'cost_center_id']) as $inv) {
             $date = $inv->issue_date->toDateString();
             $payer = VatService::isPayerOn($this->agency, $date);
@@ -253,7 +253,7 @@ class PostingService
             $perDoc[$k] ??= ['type' => $e['doc_type'], 'date' => $e['date'], 'cost' => 0.0, 'vat' => 0.0];
             $perDoc[$k]['cost'] += $e['cost_value'];
             if ($e['doc_type'] === 'issue') {
-                $perDoc[$k]['vat'] += round($e['cost_value'] * ($e['tax_rate'] ?? 18) / 100, 2);
+                $perDoc[$k]['vat'] += (float) $e['sales_tax'];
             }
         }
 
@@ -455,13 +455,21 @@ class PostingService
                     $lines[] = [$this->acc($doc?->client?->is_foreign ? 'suppliers_foreign' : 'suppliers'), $atDoc, 0, $doc?->client_id, 'Влезна фактура ' . $doc?->invoice_number];
                     $this->fxLine($lines, $atDoc - $part);
                 } elseif ($a->document_type === 'pdd_calculation' && $doc) {
-                    // Збирен налог: нето до лицата + данок до буџетот
-                    $gross = max(0.01, (float) ($doc->ujp_gross ?? $doc->gross));
-                    $taxPart = round($part * (float) $doc->tax / $gross, 2);
-                    foreach ($doc->contracts as $k) {
-                        $lines[] = [$this->acc('individuals'), round($part * (float) $k->net / $gross, 2), 0, $k->client_id, 'е-ПДД ' . $doc->number];
+                    // Посебни налози од изводот: уплата до Трезор = данок; уплата до лице = неговото нето.
+                    // Збирен налог (една ставка за сè) или непознат примач: пропорционално по договорите.
+                    $label = 'е-ПДД ' . $doc->number;
+                    if ($this->isTreasuryPayment($tx)) {
+                        $lines[] = [$this->acc('pit_payable'), $part, 0, null, $label];
+                    } elseif ($person = $this->contractForPayee($doc->contracts, $tx)) {
+                        $lines[] = [$this->acc('individuals'), $part, 0, $person->client_id, $label];
+                    } else {
+                        $gross = max(0.01, (float) ($doc->ujp_gross ?? $doc->gross));
+                        $taxPart = round($part * (float) $doc->tax / $gross, 2);
+                        foreach ($doc->contracts as $k) {
+                            $lines[] = [$this->acc('individuals'), round($part * (float) $k->net / $gross, 2), 0, $k->client_id, $label];
+                        }
+                        $lines[] = [$this->acc('pit_payable'), $taxPart, 0, null, $label];
                     }
-                    $lines[] = [$this->acc('pit_payable'), $taxPart, 0, null, 'е-ПДД ' . $doc->number];
                 }
             }
 
@@ -480,7 +488,7 @@ class PostingService
                     $tx->category === 'tax' => 'other_taxes',
                     $tx->category === 'payroll' => 'individuals',
                     $tx->category === 'salary' => 'salaries_payable',
-                    $tx->category === 'expense' => 'other_expense',
+                    in_array($tx->category, ['expense', 'card_purchase'], true) => 'other_expense',
                     default => 'suspense_out',
                 };
                 // Прилив од картички: банката плаќа нето, провизијата се одвојува по стапката од поставките
@@ -706,4 +714,33 @@ class PostingService
 
         return round($this->fx->convert($amount, $currency, 'MKD', $date), 2);
     }
+
+    /** Уплата до буџетот (Трезор на РСМ) — данок по е-ПДД */
+    private function isTreasuryPayment(BankTransaction $tx): bool
+    {
+        return str_starts_with(preg_replace('/\D/', '', (string) $tx->counterparty_account), '100000000063')
+            || str_contains(mb_strtolower((string) $tx->counterparty_name), 'трезор');
+    }
+
+    /** Договорот чиешто лице е примачот на исплатата (по сметка, па по име) */
+    private function contractForPayee($contracts, BankTransaction $tx): ?\App\Models\ServiceContract
+    {
+        $account = preg_replace('/\D/', '', (string) $tx->counterparty_account);
+        $name = mb_strtolower(trim((string) $tx->counterparty_name));
+        foreach ($contracts as $k) {
+            $person = $k->person ?? null;
+            $personAccount = preg_replace('/\D/', '', (string) ($person?->bank_account));
+            if ($account !== '' && $personAccount !== '' && (str_ends_with($personAccount, $account) || str_ends_with($account, $personAccount))) {
+                return $k;
+            }
+        }
+        foreach ($contracts as $k) {
+            if ($name !== '' && mb_strtolower(trim((string) ($k->person?->name))) === $name) {
+                return $k;
+            }
+        }
+
+        return null;
+    }
 }
+

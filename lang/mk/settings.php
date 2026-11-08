@@ -6,7 +6,7 @@ return [
 
     // Navigation tabs
     'profile' => 'Профил',
-    'agency' => 'Агенција',
+    'agency' => 'Фирма',
     'bank_accounts' => 'Банкарски сметки',
 
     // Profile
@@ -38,10 +38,10 @@ return [
     'update_password' => 'Ажурирај лозинка',
 
     // Agency
-    'agency_title' => 'Агенција',
-    'agency_info' => 'Информации за агенција',
-    'agency_info_desc' => 'Податоци за вашата компанија/агенција кои ќе се прикажуваат на фактурите.',
-    'agency_name' => 'Име на агенција',
+    'agency_title' => 'Фирма',
+    'agency_info' => 'Податоци за фирмата',
+    'agency_info_desc' => 'Податоците за вашата фирма што се печатат на фактурите и се користат во пријавите до УЈП.',
+    'agency_name' => 'Име на фирма',
     'company_name' => 'Име на компанија',
     'company_email' => 'Е-пошта на компанија',
     'address' => 'Адреса',
@@ -60,7 +60,7 @@ return [
     'logo_hint' => 'PNG, JPG до 2MB. Ќе се прикажува на фактури.',
     'display_currency' => 'Валута за приказ',
     'display_currency_desc' => 'Валута за прикажување на вкупните суми на контролната табла.',
-    'save_agency' => 'Зачувај агенција',
+    'save_agency' => 'Зачувај',
 
     // Bank accounts
     'bank_accounts_title' => 'Банкарски сметки',
@@ -91,9 +91,9 @@ return [
     'owner' => 'Сопственик',
     'owner_type' => 'Припаѓа на',
     'owner_user' => 'Лична',
-    'owner_agency' => 'Агенција',
+    'owner_agency' => 'Фирма',
     'personal' => 'Лична',
-    'create_agency_first' => 'Прво креирајте агенција за да додадете сметка на агенција',
+    'create_agency_first' => 'Прво внесете ги податоците за фирмата за да додадете сметка',
 
     // Templates
     'templates' => 'Темплејти',
@@ -150,4 +150,6 @@ return [
     'strength_fair' => 'Средна',
     'strength_good' => 'Добра',
     'strength_strong' => 'Силна',
+    'tax_number_invalid' => 'ЕДБ треба да има 13 цифри (на пр. 4030012345678 или МК4030012345678).',
+    'registration_number_invalid' => 'ЕМБС треба да има 7 цифри.',
 ];

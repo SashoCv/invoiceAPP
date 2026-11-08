@@ -40,6 +40,15 @@ export default function VatMeter({ threshold, compact = false }: { threshold: Va
                 )}
             </div>
 
+            {!compact && threshold.unbilled && threshold.unbilled.amount > 0 && (
+                <Link href="/bank-statements" className="flex gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800 hover:bg-amber-100">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                        {t('vat.meter_unbilled', { amount: formatNumber(threshold.unbilled.amount, 0), count: String(threshold.unbilled.count), total: formatNumber(threshold.turnover + threshold.unbilled.amount, 0) })}
+                    </span>
+                </Link>
+            )}
+
             {(threshold.level === 'warning' || threshold.level === 'danger') && (
                 <div className="flex gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
