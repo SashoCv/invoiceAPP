@@ -59,6 +59,12 @@ class YearEndService
         $open = BankTransaction::where('user_id', $user->id)->whereBetween('date', [$from, $to])->whereIn('match_status', ['unmatched', 'suggested'])->count();
         $items[] = ['key' => 'bank', 'ok' => $open === 0, 'count' => $open, 'url' => '/bank-statements'];
 
+        // Ставки без документ (трошок со картичка без сметка, уплата без фактура, исплата без е-ПДД)
+        $missing = BankTransaction::where('user_id', $user->id)->whereBetween('date', [$from, $to])->where('match_status', '!=', 'ignored')
+            ->whereNull('document_path')->with('allocations:id,source_type,source_id,amount')->get()
+            ->filter(fn ($t) => ($c = \App\Services\Bank\DocumentCheck::for($t, (float) $t->allocations->sum('amount'))) && $c['level'] === 'warning')->count();
+        $items[] = ['key' => 'bank_documents', 'ok' => $missing === 0, 'count' => $missing, 'url' => '/bank-statements'];
+
         if ($agency?->vat_status === 'payer') {
             $periods = app(VatReturnService::class)->periods($user, $year);
             $due = collect($periods)->filter(fn ($p) => !$p['before_registration']);

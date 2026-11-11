@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BankTransaction extends Model
 {
+    use \App\Models\Concerns\RespectsLockedPeriod;
+
+    /** Смее да се менува и во заклучен период (плаќање, документ кон ставката) */
+    protected array $lockFree = ['match_suggestion', 'document_path', 'document_name', 'document_uploaded_at'];
+
     use \App\Models\Concerns\Audited;
 
     protected $fillable = [

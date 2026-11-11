@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import PeriodFilter from '@/Components/Accounting/PeriodFilter';
+import ExportButtons from '@/Components/Accounting/ExportButtons';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
@@ -27,7 +28,10 @@ export default function Ledger({ account, accounts, partnerId, filters, opening,
     return (
         <AppLayout>
             <Head title={`${account.code} ${account.name}`} />
-            <h1 className="mb-1 text-2xl font-bold text-gray-900">{t('books.ledger_title')}</h1>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-2xl font-bold text-gray-900">{t('books.ledger_title')}</h1>
+                <ExportButtons report="ledger" params={{ account: account.code, partner_id: partnerId, from: filters.from, to: filters.to }} />
+            </div>
             <div className="mb-4 flex flex-wrap items-end gap-3">
                 <div>
                     <Input

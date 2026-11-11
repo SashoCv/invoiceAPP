@@ -5,6 +5,7 @@ return [
     'subtitle' => 'Step-by-step guide: from reconciliation to annual accounts (deadline: CRM and tax balance by 15 March).',
     'year' => 'Year',
     'step_bank' => 'All bank statement items are matched',
+    'step_bank_documents' => 'Every statement line has a document (invoice, receipt, e-PDD)',
     'step_vat' => 'All VAT returns are filed',
     'step_payroll' => 'Payroll is calculated for every month',
     'step_stock_count' => 'Stock count on 31 Dec (count list, surpluses and shortages)',

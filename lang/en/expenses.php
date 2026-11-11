@@ -47,6 +47,10 @@ return [
     'delete_category' => 'Delete Category',
     'delete_category_confirm' => 'Are you sure you want to delete this category?',
     'category_name' => 'Category Name',
+    'category_account' => 'Ledger account',
+    'category_account_auto' => 'Automatic by name (or 449 other expenses)',
+    'category_account_guessed' => 'Account guessed from the name — confirm it (Edit)',
+    'category_none_449' => '— no category (449 other expenses) —',
     'category_name_placeholder' => 'Enter name...',
     'no_category' => 'No Category',
 

@@ -112,6 +112,11 @@ class ExpenseController extends Controller implements HasMiddleware
             'expenses' => $expenses,
             'recurringExpenses' => $recurringExpenses,
             'categories' => $categories,
+            // Конта за трошоци од контниот план (40, 41, 44) и предлогот по името на категоријата
+            'expenseAccounts' => collect(json_decode(file_get_contents(database_path('data/chart_of_accounts_mk.json')), true)['accounts'])
+                ->filter(fn ($a) => strlen($a['code']) === 3 && in_array(substr($a['code'], 0, 2), \App\Models\ExpenseCategory::ACCOUNT_GROUPS, true) && $a['code'] !== '409')
+                ->map(fn ($a) => ['code' => $a['code'], 'name' => $a['name']])->values(),
+            'categoryAccounts' => $request->user()->expenseCategories()->get()->mapWithKeys(fn ($c) => [$c->id => ['code' => $c->accountCode(), 'guessed' => !$c->account_code]]),
             'incomingInvoices' => $incomingInvoices,
             'clients' => $clients,
             'unpaidIncomingTotal' => (float) $unpaidIncomingTotal,
@@ -186,6 +191,7 @@ class ExpenseController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'color' => ['nullable', 'string', 'max:7'],
+            'account_code' => ['nullable', 'string', 'regex:/^4[014]\d$/'],
         ]);
 
         $request->user()->expenseCategories()->create($validated);
@@ -201,6 +207,7 @@ class ExpenseController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'color' => ['nullable', 'string', 'max:7'],
+            'account_code' => ['nullable', 'string', 'regex:/^4[014]\d$/'],
         ]);
 
         $expenseCategory->update($validated);
@@ -357,6 +364,7 @@ class ExpenseController extends Controller implements HasMiddleware
             'vat_regime' => ['nullable', 'in:standard,reverse_charge'],
             'reverse_charge_rate' => ['nullable', 'numeric', 'in:5,10,18'],
             'cost_center_id' => ['nullable', 'integer'],
+            'expense_category_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('expense_categories', 'id')->where('user_id', $request->user()->id)],
         ]);
         $validated = $this->incomingDocument($request, $validated);
 
@@ -407,6 +415,7 @@ class ExpenseController extends Controller implements HasMiddleware
             'vat_regime' => ['nullable', 'in:standard,reverse_charge'],
             'reverse_charge_rate' => ['nullable', 'numeric', 'in:5,10,18'],
             'cost_center_id' => ['nullable', 'integer'],
+            'expense_category_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('expense_categories', 'id')->where('user_id', $request->user()->id)],
         ]);
         $validated = $this->incomingDocument($request, $validated);
 

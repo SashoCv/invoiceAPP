@@ -30,6 +30,7 @@ class PdfService
     public function generateInvoicePdf(Invoice $invoice): string
     {
         $invoice->load(['client', 'branch', 'items.article:id,unit', 'user.agency', 'user.bankAccounts', 'related', 'advances.advanceInvoice']);
+        $this->applySnapshot($invoice);
 
         $template = $invoice->user->invoice_template ?? 'classic';
         $bankAccount = $this->getDefaultBankAccount($invoice->user, $invoice->currency);
@@ -47,7 +48,7 @@ class PdfService
         // Странски купувач: основ за ослободување од ДДВ, противвредност во денари, SWIFT
         $foreign = null;
         if ($invoice->client?->is_foreign) {
-            $rate = $invoice->currency !== 'MKD' ? (float) ((new \App\Services\CurrencyConverter())->getRate($invoice->currency, $invoice->issue_date->toDateString()) ?? 0) : 0;
+            $rate = $invoice->currency !== 'MKD' ? $this->invoiceRate($invoice, $invoice->issue_date->toDateString()) : 0;
             $foreign = [
                 'buyer' => collect([$invoice->client->company ?: $invoice->client->name, $invoice->client->country,
                     $invoice->client->tax_number ? doc_label('ДДВ број:') . ' ' . $invoice->client->tax_number : null])->filter()->implode(', '),
@@ -79,7 +80,7 @@ class PdfService
             // Не-обврзник: задолжителна напомена дека издавачот не е регистриран за ДДВ
             // „Повикување на број“ = број на фактурата, за автоматско поврзување на уплатата од изводот
             'notes' => trim(implode("\n", array_filter([
-                \App\Services\Accounting\VatService::isPayerOn($invoice->user->agency, $invoice->issue_date) ? null : __('vat.non_payer_invoice_note', [], 'mk'),
+                $this->issuerIsPayer($invoice) ? null : __('vat.non_payer_invoice_note', [], 'mk'),
                 $invoice->related ? doc_label('Кон фактура') . ' ' . $invoice->related->invoice_number . ' (' . $invoice->related->issue_date->format('d.m.Y') . ')' : null,
                 $invoice->isReverseCharge() ? __('documents.regime_' . $invoice->vat_regime . '_note', [], 'mk') : null,
                 $invoice->advances->isNotEmpty() ? doc_label('Одбиен аванс') . ': ' . number_format((float) $invoice->advances->sum('amount'), 2, ',', '.') . ' ' . $invoice->currency
@@ -115,10 +116,50 @@ class PdfService
      * место на издавање, датум на промет, ДДВ број / ЕДБ и ЕМБС на издавачот, основица и ДДВ
      * по стапка, денарска противвредност кај фактура во девизи и овластено лице.
      */
+    /**
+     * Издадена фактура се печати со податоците од моментот на издавање (фиксна копија), не со
+     * тековните податоци на фирмата и партнерот. Објектите се клонираат — моделите во базата не се менуваат.
+     */
+    private function applySnapshot(Invoice $invoice): void
+    {
+        $snap = $invoice->snapshot;
+        if (!$snap || $invoice->status === 'draft') {
+            return;
+        }
+        if (!empty($snap['agency']) && $invoice->user?->agency) {
+            $user = clone $invoice->user;
+            $user->setRelation('agency', (clone $invoice->user->agency)->forceFill($snap['agency']));
+            $invoice->setRelation('user', $user);
+        }
+        if (!empty($snap['client']) && $invoice->client) {
+            $invoice->setRelation('client', (clone $invoice->client)->forceFill($snap['client']));
+        }
+    }
+
+    /** ДДВ обврзник на денот на издавање: од снимката, инаку пресметано од сегашните податоци */
+    private function issuerIsPayer(Invoice $invoice): bool
+    {
+        if ($invoice->status !== 'draft' && isset($invoice->snapshot['vat_payer'])) {
+            return (bool) $invoice->snapshot['vat_payer'];
+        }
+
+        return \App\Services\Accounting\VatService::isPayerOn($invoice->user->agency, $invoice->issue_date);
+    }
+
+    /** Курс за денарска противвредност: зачуваниот при издавање, инаку на НБРМ за датумот */
+    private function invoiceRate(Invoice $invoice, string $date): float
+    {
+        if (!empty($invoice->snapshot['rate']) && $invoice->status !== 'draft') {
+            return (float) $invoice->snapshot['rate'];
+        }
+
+        return (float) ((new \App\Services\CurrencyConverter())->getRate($invoice->currency, $date) ?? 0);
+    }
+
     private function legalBlock(Invoice $invoice, ?array $foreign): array
     {
         $agency = $invoice->user->agency;
-        $payer = \App\Services\Accounting\VatService::isPayerOn($agency, $invoice->issue_date);
+        $payer = $this->issuerIsPayer($invoice);
         $edb = $agency?->tax_number ? preg_replace('/^MK/i', '', $agency->tax_number) : null;
 
         $byRate = [];
@@ -135,7 +176,7 @@ class PdfService
         // Домашна фактура во девизи: ДДВ се искажува и во денари (чл. 53 ст. 10 т. 8)
         $counter = null;
         if ($invoice->currency !== 'MKD' && !$foreign) {
-            $rate = (float) ((new \App\Services\CurrencyConverter())->getRate($invoice->currency, ($invoice->supply_date ?? $invoice->issue_date)->toDateString()) ?? 0);
+            $rate = $this->invoiceRate($invoice, ($invoice->supply_date ?? $invoice->issue_date)->toDateString());
             if ($rate > 0) {
                 $counter = [
                     'rate' => $rate,

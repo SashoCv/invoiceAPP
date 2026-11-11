@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (Schedule $schedule) {
         $schedule->command('expenses:generate-recurring')->monthlyOn(1, '00:00');
         $schedule->command('rates:fetch')->dailyAt('08:00');
+        $schedule->command('db:backup')->dailyAt('02:30');
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [

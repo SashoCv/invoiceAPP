@@ -178,7 +178,11 @@ class BankStatementController extends Controller implements HasMiddleware
 
         $account = $this->resolveAccount($user, $validated['bank_account_id'] ?? null, $parsed['account'] ?? null);
         $source = ($parsed['format'] ?? null) === 'ai' ? 'ai' : 'file';
-        $r = $importer->import($user, $account, $parsed, $source, $upload['name']);
+        try {
+            $r = $importer->import($user, $account, $parsed, $source, $upload['name']);
+        } catch (\App\Exceptions\PeriodLockedException $e) {
+            return back()->with('error', __('bank.import_locked', ['message' => $e->getMessage()]));
+        }
         // Договорите на дело веќе внесени пред изводот → е-ПДД пресметката се прави сама
         if ($user->hasAccounting() && !empty($r['statement'])) {
             app(\App\Services\Payroll\StatementPdd::class)->run($user, $r['statement']);
@@ -421,7 +425,7 @@ class BankStatementController extends Controller implements HasMiddleware
         $this->own($request, $transaction);
         $validated = $request->validate([
             'match_status' => ['required', 'in:ignored,unmatched,matched'],
-            'category' => ['nullable', 'in:card_settlement,card_purchase,expense,bank_fee,tax,salary,payroll,travel,transfer,loan,owner,other'],
+            'category' => ['nullable', 'in:card_settlement,card_purchase,expense,bank_fee,vat,payroll_taxes,profit_tax,tax,salary,payroll,travel,transfer,loan,owner,other'],
         ]);
         $transaction->update($validated);
 

@@ -28,7 +28,8 @@ class TransactionMatcher
 
     public function match(BankTransaction $tx): string
     {
-        if (in_array($tx->match_status, ['matched', 'ignored'], true)) {
+        // Заклучен период: ставката не се поврзува повторно (книгите за тој период се затворени)
+        if (in_array($tx->match_status, ['matched', 'ignored'], true) || ($tx->exists && $tx->inLockedPeriod())) {
             return $tx->match_status;
         }
 
@@ -145,11 +146,63 @@ class TransactionMatcher
         if (preg_match('/провизиј|надомест(ок)? за|provizij|bank fee|fee\b|одржување на сметка/iu', $text)) {
             return ['match_status' => 'matched', 'category' => 'bank_fee', 'match_suggestion' => null];
         }
-        if (preg_match('/УЈП|данок|ДДВ|аконтациј|придонес|ujp|treasury|трезор/iu', $text)) {
-            return ['match_status' => 'suggested', 'category' => 'tax', 'match_suggestion' => null];
+        if (app(\App\Services\Payroll\ContractSuggestions::class)->isTreasury($tx)
+            || preg_match('/УЈП|данок|ДДВ|аконтациј|придонес|ujp|treasury|трезор/iu', $text)) {
+            return $this->taxPayment($tx, $text);
         }
 
         return ['match_status' => 'unmatched', 'match_suggestion' => null];
+    }
+
+    /**
+     * Уплата до буџетот: која обврска ја затвора. Прво по износ — поднесен ДДВ-04 (поле 31 за уплата),
+     * пресметка на плата (придонеси и/или персонален данок) — па по текстот на налогот.
+     * Видот го одредува контото: ДДВ 230, придонеси 234, персонален данок 235, данок на добивка 233.
+     */
+    private function taxPayment(BankTransaction $tx, string $text): array
+    {
+        // Данок по е-ПДД (22-цифрен број): го поврзува пресметката на е-ПДД, не ДДВ / плата
+        if (app(\App\Services\Payroll\ContractSuggestions::class)->folio($tx)) {
+            return ['match_status' => 'unmatched', 'category' => null, 'match_suggestion' => null];
+        }
+        $amount = (float) $tx->amount;
+        $date = $tx->date->copy();
+
+        $vat = \App\Models\VatReturn::where('user_id', $tx->user_id)->where('status', 'submitted')
+            ->whereBetween('period_to', [$date->copy()->subDays(150)->toDateString(), $date->toDateString()])
+            ->orderByDesc('period_to')->get()
+            ->first(fn ($r) => abs((float) ($r->fields[31] ?? 0) - $amount) <= self::TOL);
+        if ($vat) {
+            return ['match_status' => 'matched', 'category' => 'vat', 'match_suggestion' => [
+                'tax_for' => 'ДДВ-04 ' . $vat->period_from->format('m.Y') . ($vat->period_from->format('m') !== $vat->period_to->format('m') ? '–' . $vat->period_to->format('m.Y') : ''),
+            ]];
+        }
+
+        $runs = \App\Models\PayrollRun::where('user_id', $tx->user_id)->where('status', '!=', 'draft')
+            ->whereBetween('payment_date', [$date->copy()->subDays(45)->toDateString(), $date->copy()->addDays(15)->toDateString()])->get();
+        foreach ($runs as $run) {
+            $part = match (true) {
+                abs($run->contributions + $run->pit - $amount) <= self::TOL => 'all',
+                abs($run->contributions - $amount) <= self::TOL => 'contributions',
+                abs($run->pit - $amount) <= self::TOL => 'pit',
+                default => null,
+            };
+            if ($part) {
+                return ['match_status' => 'matched', 'category' => 'payroll_taxes', 'match_suggestion' => [
+                    'payroll_run_id' => $run->id, 'part' => $part, 'tax_for' => 'Плата ' . $run->period,
+                ]];
+            }
+        }
+
+        $category = match (true) {
+            (bool) preg_match('/ДДВ|додадена вредност|\bVAT\b/iu', $text) => 'vat',
+            (bool) preg_match('/придонес|МПИН|ПИО|здравствено|вработување|плат[аи]/iu', $text) => 'payroll_taxes',
+            (bool) preg_match('/добивка|аконтациј|\bДБ\b/iu', $text) => 'profit_tax',
+            default => 'tax',
+        };
+
+        // По текст: предлог — корисникот потврдува (на пр. ДДВ без поднесен ДДВ-04 во програмата)
+        return ['match_status' => 'suggested', 'category' => $category, 'match_suggestion' => null];
     }
 
     /** Allocate the transaction to documents oldest first, up to the transaction amount */

@@ -135,4 +135,5 @@ return [
     'normalized_short' => 'norm. costs',
     'from_statement_description' => 'Payout per statement no. :number of :date (e-PDD :folio)',
     'from_statement_created' => 'Created :count draft contracts. Add the personal IDs and description, then make the e-PDD calculation.',
+    'no_max_base' => 'No maximum contribution base for :year — contributions are calculated on the full gross. Check the rates with an accountant before filing MPIN.',
 ];

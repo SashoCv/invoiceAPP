@@ -16,7 +16,7 @@ use App\Models\BankTransaction;
 class DocumentCheck
 {
     /** Ставки што не бараат документ (сопствени преноси, заеми, сопственик, провизии…) */
-    private const NO_DOCUMENT = ['card_settlement', 'bank_fee', 'transfer', 'loan', 'owner', 'salary', 'travel'];
+    private const NO_DOCUMENT = ['card_settlement', 'bank_fee', 'transfer', 'loan', 'owner', 'salary', 'travel', 'vat', 'payroll_taxes', 'profit_tax'];
 
     /** @var array<string, bool> ДДВ обврзник на датумот, по корисник и ден */
     private static array $payer = [];
@@ -45,6 +45,10 @@ class DocumentCheck
             return null;
         }
         $category = $tx->category;
+        // Уплата до буџет препознаена само по текстот — да се потврди видот (ДДВ, придонеси, добивка)
+        if (in_array($category, ['vat', 'payroll_taxes', 'profit_tax'], true) && $tx->match_status === 'suggested') {
+            return ['code' => 'confirm_tax', 'level' => 'info'];
+        }
         if (in_array($category, self::NO_DOCUMENT, true)) {
             return null;
         }

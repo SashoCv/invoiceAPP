@@ -151,4 +151,5 @@ return [
     'strength_strong' => 'Strong',
     'tax_number_invalid' => 'The tax number (EDB) must have 13 digits (e.g. 4030012345678 or MK4030012345678).',
     'registration_number_invalid' => 'The registration number (EMBS) must have 7 digits.',
+    'delete_has_books' => 'This profile has :count documents (invoices, incoming invoices, bank lines). Business books must be kept for the legal period, so the profile cannot be deleted here. Contact support: we will send you the archive and then delete it.',
 ];

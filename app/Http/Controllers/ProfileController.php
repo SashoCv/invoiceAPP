@@ -57,6 +57,14 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
+        // Деловните книги се чуваат во законскиот рок — профил со документи не се брише каскадно.
+        // Бришењето оди преку поддршка, по извоз на архивата.
+        $docs = $user->invoices()->withTrashed()->count() + $user->incomingInvoices()->count()
+            + \App\Models\BankTransaction::where('user_id', $user->id)->count();
+        if ($docs > 0) {
+            return back()->withErrors(['password' => __('settings.delete_has_books', ['count' => $docs])], 'userDeletion');
+        }
+
         Auth::logout();
 
         $user->delete();

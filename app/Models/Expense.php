@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Expense extends Model
 {
+    use \App\Models\Concerns\RespectsLockedPeriod;
+
     protected $fillable = [
         'user_id',
         'category_id',

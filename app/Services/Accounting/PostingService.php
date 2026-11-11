@@ -62,7 +62,7 @@ class PostingService
             'goods_issues' => 'updated_at', 'stock_movements' => 'created_at', 'incoming_invoices' => 'updated_at', 'expenses' => 'updated_at',
             'bank_transactions' => 'updated_at', 'payment_allocations' => 'updated_at', 'pdd_calculations' => 'updated_at',
             'cash_entries' => 'updated_at', 'vat_returns' => 'updated_at', 'payroll_runs' => 'updated_at', 'fixed_assets' => 'updated_at',
-            'daily_fiscal_reports' => 'updated_at', 'travel_orders' => 'updated_at', 'invoice_advances' => null, 'employees' => 'updated_at',
+            'daily_fiscal_reports' => 'updated_at', 'travel_orders' => 'updated_at', 'invoice_advances' => null, 'employees' => 'updated_at', 'expense_categories' => 'updated_at',
         ] as $table => $stamp) {
             $q = match ($table) {
                 'invoice_items', 'invoice_advances' => DB::table($table)->join('invoices', 'invoices.id', '=', "{$table}.invoice_id")->where('invoices.user_id', $user->id),
@@ -335,7 +335,7 @@ class PostingService
     {
         $withReceipt = GoodsReceipt::where('user_id', $user->id)->whereNotNull('incoming_invoice_id')->pluck('incoming_invoice_id')->flip();
         $out = [];
-        foreach (IncomingInvoice::where('user_id', $user->id)->with(['items', 'client:id,is_foreign'])->get() as $inv) {
+        foreach (IncomingInvoice::where('user_id', $user->id)->with(['items', 'client:id,is_foreign', 'expenseCategory'])->get() as $inv) {
             $date = $inv->date->toDateString();
             $payer = VatService::isPayerOn($this->agency, $date);
             $total = $this->mkd((float) $inv->amount, $inv->currency ?: 'MKD', $date);
@@ -360,7 +360,8 @@ class PostingService
                 continue;
             }
             $out[] = $this->entry($date, 'incoming_invoice', "incoming:{$inv->id}", $label, array_merge([
-                [$this->acc($inv->kind === 'asset' ? 'fixed_assets' : 'other_expense'), $total - $vat, 0, null, null, $inv->kind === 'asset' ? null : $cc],
+                // Трошокот на контото од категоријата (закупнина 414, телефон 411…), инаку 449
+                [$inv->kind === 'asset' ? $this->acc('fixed_assets') : ($inv->expenseCategory?->accountCode() ?? $this->acc('other_expense')), $total - $vat, 0, null, null, $inv->kind === 'asset' ? null : $cc],
                 [$this->acc('input_vat'), $vat, 0],
                 [$this->acc($supplier), 0, $total, $inv->client_id],
             ], $selfVat));
@@ -373,10 +374,10 @@ class PostingService
     private function cashExpenses(User $user): array
     {
         $out = [];
-        foreach (Expense::where('user_id', $user->id)->whereNull('incoming_invoice_id')->whereNull('bank_transaction_id')->get(['id', 'name', 'amount', 'date', 'cost_center_id']) as $x) {
+        foreach (Expense::where('user_id', $user->id)->whereNull('incoming_invoice_id')->whereNull('bank_transaction_id')->with('category')->get(['id', 'name', 'amount', 'date', 'cost_center_id', 'category_id']) as $x) {
             $date = Carbon::parse($x->date)->toDateString();
             $out[] = $this->entry($date, 'expense', "expense:{$x->id}", 'Трошок ' . $x->name, [
-                [$this->acc('other_expense'), (float) $x->amount, 0, null, null, $x->cost_center_id],
+                [$x->category?->accountCode() ?? $this->acc('other_expense'), (float) $x->amount, 0, null, null, $x->cost_center_id],
                 [$this->acc('cash'), 0, (float) $x->amount],
             ]);
         }
@@ -429,6 +430,7 @@ class PostingService
     {
         $out = [];
         $txs = BankTransaction::where('user_id', $user->id)->with(['bankAccount:id,currency', 'allocations.document'])->get();
+        $expenseByTx = Expense::where('user_id', $user->id)->whereNotNull('bank_transaction_id')->with('category')->get()->keyBy('bank_transaction_id');
         foreach ($txs as $tx) {
             if ($tx->match_status === 'ignored') {
                 continue;
@@ -486,6 +488,10 @@ class PostingService
                     $tx->type === 'income' => 'suspense_in',
                     $tx->category === 'bank_fee' => 'bank_fees',
                     $tx->category === 'tax' => 'other_taxes',
+                    // Поврат на ДДВ од Трезор го затвора побарувањето за претходен данок; уплата — обврската
+                    $tx->category === 'vat' => $tx->type === 'income' ? 'input_vat' : 'output_vat',
+                    $tx->category === 'profit_tax' => $soleTrader ? 'pit_payable' : 'profit_tax_payable',
+                    $tx->category === 'payroll_taxes' => 'contributions_payable',
                     $tx->category === 'payroll' => 'individuals',
                     $tx->category === 'salary' => 'salaries_payable',
                     in_array($tx->category, ['expense', 'card_purchase'], true) => 'other_expense',
@@ -498,9 +504,25 @@ class PostingService
                     $lines[] = [$this->acc('card_fees'), $commission, 0, null, 'Провизија за картички ' . rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.') . '%'];
                     $left += $commission;
                 }
+                // Придонеси + персонален данок од плата во еден налог: се дели по пресметката на платата
+                if ($tx->category === 'payroll_taxes' && $tx->type === 'expense') {
+                    $run = ($tx->match_suggestion['payroll_run_id'] ?? null) ? \App\Models\PayrollRun::find($tx->match_suggestion['payroll_run_id']) : null;
+                    $part = $tx->match_suggestion['part'] ?? null;
+                    if ($part === 'pit') {
+                        $counter = 'pit_payable';
+                    } elseif ($part === 'all' && $run && $run->pit > 0 && $run->pit < $left) {
+                        $lines[] = [$this->acc('pit_payable'), round($run->pit, 2), 0, null, $who];
+                        $left = round($left - $run->pit, 2);
+                    }
+                }
+                // Трошок платен од сметка, внесен во Трошоци со категорија → контото на категоријата
+                $account = $this->acc($counter);
+                if ($counter === 'other_expense' && ($cat = $expenseByTx->get($tx->id)?->category)) {
+                    $account = $cat->accountCode();
+                }
                 $lines[] = $tx->type === 'income'
-                    ? [$this->acc($counter), 0, $left, $tx->client_id, $who]
-                    : [$this->acc($counter), $left, 0, $tx->client_id, $who];
+                    ? [$account, 0, $left, $tx->client_id, $who]
+                    : [$account, $left, 0, $tx->client_id, $who];
             }
 
             $lines[] = $tx->type === 'income' ? [$bank, $amount, 0] : [$bank, 0, $amount];

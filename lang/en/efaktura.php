@@ -91,4 +91,5 @@ return [
     'auto_send_failed' => 'The invoice is saved but was not sent to PRO: :error',
     'storno_needs_euid' => 'the original invoice is not an e-invoice (no EUID) — the storno is not sent to UJP.',
     'manual_not_allowed' => 'The status of an e-invoice sent through the program comes from UJP and cannot be changed by hand.',
+    'no_rate' => 'No NBRM rate for :currency on :date — the e-invoice cannot be built. Try again later.',
 ];

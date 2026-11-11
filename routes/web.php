@@ -307,6 +307,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('journal/{entry}', 'destroyEntry')->name('journal.destroy');
             Route::get('ledger', 'ledger')->name('ledger');
             Route::get('trial-balance', 'trialBalance')->name('trial-balance');
+            Route::get('books-export/{report}', 'export')->name('books.export');
             Route::get('chart', 'chart')->name('chart');
             Route::post('chart/accounts', 'storeAccount')->name('chart.accounts.store');
             Route::put('chart/settings', 'updateSettings')->name('chart.settings');
@@ -421,6 +422,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
     Route::get('/notifications/create', [AdminNotificationController::class, 'create'])->name('notifications.create');
     Route::post('/notifications', [AdminNotificationController::class, 'store'])->name('notifications.store');
+
+    Route::get('/payroll-rates', [\App\Http\Controllers\Admin\AdminPayrollRateController::class, 'index'])->name('payroll-rates.index');
+    Route::post('/payroll-rates', [\App\Http\Controllers\Admin\AdminPayrollRateController::class, 'save'])->name('payroll-rates.save');
 });
 
 // Stop impersonation (outside admin middleware - the impersonated user is not admin)

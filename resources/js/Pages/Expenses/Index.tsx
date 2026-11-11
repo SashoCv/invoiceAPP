@@ -63,6 +63,8 @@ interface ExpensesIndexProps {
     tab: string;
     monthlyTotal: number;
     costCenters?: { id: number; code: string; name: string }[];
+    expenseAccounts?: { code: string; name: string }[];
+    categoryAccounts?: Record<number, { code: string; guessed: boolean }>;
 }
 
 const CATEGORY_COLORS = [
@@ -123,6 +125,8 @@ export default function ExpensesIndex({
     tab,
     monthlyTotal,
     costCenters = [],
+    expenseAccounts = [],
+    categoryAccounts = {},
 }: ExpensesIndexProps) {
     const { t } = useTranslation();
     const { isActive } = useSubscription();
@@ -162,7 +166,7 @@ export default function ExpensesIndex({
     const [recurringLoading, setRecurringLoading] = useState(false);
 
     // Category state
-    const [categoryForm, setCategoryForm] = useState({ name: '', color: '#3b82f6' });
+    const [categoryForm, setCategoryForm] = useState({ name: '', color: '#3b82f6', account_code: '' });
     const [editingCategory, setEditingCategory] = useState<ExpenseCategory | null>(null);
     const [categoryLoading, setCategoryLoading] = useState(false);
 
@@ -187,6 +191,7 @@ export default function ExpensesIndex({
         vat_regime: 'standard' as 'standard' | 'reverse_charge',
         reverse_charge_rate: '18',
         cost_center_id: '',
+        expense_category_id: '',
     });
     const [incomingErrors, setIncomingErrors] = useState<Record<string, string>>({});
     const [incomingLoading, setIncomingLoading] = useState(false);
@@ -337,12 +342,12 @@ export default function ExpensesIndex({
     // --- Category CRUD ---
     const startEditCategory = (category: ExpenseCategory) => {
         setEditingCategory(category);
-        setCategoryForm({ name: category.name, color: category.color || '#3b82f6' });
+        setCategoryForm({ name: category.name, color: category.color || '#3b82f6', account_code: categoryAccounts[category.id]?.guessed ? '' : (categoryAccounts[category.id]?.code ?? '') });
     };
 
     const cancelEditCategory = () => {
         setEditingCategory(null);
-        setCategoryForm({ name: '', color: '#3b82f6' });
+        setCategoryForm({ name: '', color: '#3b82f6', account_code: '' });
     };
 
     const submitCategory = () => {
@@ -369,13 +374,14 @@ export default function ExpensesIndex({
         if (incoming) {
             setEditingIncoming(incoming);
             const ext = incoming as IncomingInvoice & { document_type?: 'invoice' | 'credit_note' | 'debit_note'; related_incoming_invoice_id?: number | null;
-                vat_regime?: 'standard' | 'reverse_charge'; reverse_charge_rate?: number; cost_center_id?: number | null };
+                vat_regime?: 'standard' | 'reverse_charge'; reverse_charge_rate?: number; cost_center_id?: number | null; expense_category_id?: number | null };
             setIncomingForm({
                 document_type: ext.document_type ?? 'invoice',
                 related_incoming_invoice_id: ext.related_incoming_invoice_id ? String(ext.related_incoming_invoice_id) : '',
                 vat_regime: ext.vat_regime ?? 'standard',
                 reverse_charge_rate: String(ext.reverse_charge_rate ?? 18),
                 cost_center_id: ext.cost_center_id ? String(ext.cost_center_id) : '',
+                expense_category_id: ext.expense_category_id ? String(ext.expense_category_id) : '',
                 kind: ((incoming as IncomingInvoice & { kind?: 'expense' | 'goods' | 'asset' }).kind ?? 'expense'),
                 supplier_name: incoming.supplier_name,
                 client_id: incoming.client_id ? String(incoming.client_id) : '',
@@ -417,6 +423,7 @@ export default function ExpensesIndex({
                 vat_regime: 'standard',
                 reverse_charge_rate: '18',
                 cost_center_id: '',
+                expense_category_id: '',
             });
         }
         setIncomingErrors({});
@@ -469,6 +476,7 @@ export default function ExpensesIndex({
             items: hasItems ? incomingForm.items : null,
             related_incoming_invoice_id: incomingForm.related_incoming_invoice_id || null,
             cost_center_id: incomingForm.cost_center_id || null,
+            expense_category_id: incomingForm.kind === 'expense' ? incomingForm.expense_category_id || null : null,
         };
 
         const url = editingIncoming
@@ -905,6 +913,15 @@ export default function ExpensesIndex({
                                                 style={{ backgroundColor: color }} />
                                         ))}
                                     </div>
+                                    {expenseAccounts.length > 0 && (
+                                        <div>
+                                            <Label className="mb-1 block text-xs text-gray-600">{t('expenses.category_account')}</Label>
+                                            <select className="h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={categoryForm.account_code} onChange={(e) => setCategoryForm({ ...categoryForm, account_code: e.target.value })}>
+                                                <option value="">{t('expenses.category_account_auto')}</option>
+                                                {expenseAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}
+                                            </select>
+                                        </div>
+                                    )}
                                     <div className="flex gap-2">
                                         <Button size="sm" onClick={submitCategory} disabled={!categoryForm.name.trim() || categoryLoading} className="flex-1">
                                             {editingCategory ? t('general.save') : <><Plus className="mr-1.5 h-4 w-4" />{t('expenses.add_category')}</>}
@@ -920,6 +937,14 @@ export default function ExpensesIndex({
                                             <li key={category.id} className={cn('group flex items-center gap-3 px-3 py-2', editingCategory?.id === category.id && 'bg-blue-50/60')}>
                                                 <span className="h-3 w-3 rounded-full" style={{ backgroundColor: category.color || '#6b7280' }} />
                                                 <span className="min-w-0 flex-1 truncate text-sm text-gray-800">{category.name}</span>
+                                                {categoryAccounts[category.id] && (
+                                                    <span
+                                                        className={cn('shrink-0 rounded px-1.5 py-0.5 font-mono text-xs', categoryAccounts[category.id].guessed ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600')}
+                                                        title={categoryAccounts[category.id].guessed ? t('expenses.category_account_guessed') : expenseAccounts.find((a) => a.code === categoryAccounts[category.id].code)?.name}
+                                                    >
+                                                        {categoryAccounts[category.id].code}{categoryAccounts[category.id].guessed ? '?' : ''}
+                                                    </span>
+                                                )}
                                                 <div className="flex gap-0.5 sm:opacity-0 sm:group-hover:opacity-100">
                                                     <IconBtn onClick={() => startEditCategory(category)} title={t('general.edit')}><Pencil className="h-4 w-4" /></IconBtn>
                                                     <IconBtn onClick={() => setDeleteCategory(category)} title={t('general.delete')} danger><Trash2 className="h-4 w-4" /></IconBtn>
@@ -1223,6 +1248,15 @@ export default function ExpensesIndex({
                                     {['18', '10', '5'].map((r) => <option key={r} value={r}>{r}%</option>)}
                                 </select>
                                 <p className="mt-1 text-xs text-gray-500">{t('documents.reverse_in_hint')}</p>
+                            </div>
+                        )}
+                        {incomingForm.kind === 'expense' && categories.length > 0 && (
+                            <div>
+                                <Label className="mb-2 block">{t('expenses.category')}</Label>
+                                <select className="h-10 w-full rounded-md border border-gray-200 bg-white px-2 text-sm" value={incomingForm.expense_category_id} onChange={(e) => setIncomingForm({ ...incomingForm, expense_category_id: e.target.value })}>
+                                    <option value="">{t('expenses.category_none_449')}</option>
+                                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}{categoryAccounts[c.id] ? ` · ${categoryAccounts[c.id].code}` : ''}</option>)}
+                                </select>
                             </div>
                         )}
                         {costCenters.length > 0 && (

@@ -47,6 +47,10 @@ return [
     'delete_category' => 'Избриши категорија',
     'delete_category_confirm' => 'Дали сте сигурни дека сакате да ја избришете оваа категорија?',
     'category_name' => 'Име на категорија',
+    'category_account' => 'Конто во книгите',
+    'category_account_auto' => 'Автоматски по името (или 449 останати трошоци)',
+    'category_account_guessed' => 'Контото е погодено по името — потврдете го (Измени)',
+    'category_none_449' => '— без категорија (449 останати трошоци) —',
     'category_name_placeholder' => 'Внесете име...',
     'no_category' => 'Без категорија',
 

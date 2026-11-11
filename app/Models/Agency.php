@@ -8,6 +8,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Agency extends Model
 {
+    protected static function booted(): void
+    {
+        static::saved(fn () => \App\Support\LockedPeriod::forget());
+    }
+
     use \App\Models\Concerns\Audited;
 
     protected $fillable = [

@@ -66,6 +66,7 @@ class Invoice extends Model
         'supply_date' => 'date',
         'due_date' => 'date',
         'issued_at' => 'datetime',
+        'snapshot' => 'array',
         'paid_date' => 'date',
         'last_sent_at' => 'datetime',
         'subtotal' => 'decimal:2',
@@ -188,6 +189,42 @@ class Invoice extends Model
      * не е испратена до УЈП, нема плаќања, нема поврзани документи и периодот не е заклучен.
      * Враќа причина зошто не смее, или null кога смее.
      */
+    /** Полиња од фирмата и партнерот што се печатат на фактурата (ЗДДВ чл. 53, ЗТД чл. 10) */
+    public const SNAPSHOT_AGENCY = ['name', 'legal_form', 'address', 'city', 'postal_code', 'tax_number', 'registration_number', 'activity_code',
+        'activity_description', 'authorized_person', 'email', 'phone', 'website', 'logo'];
+    public const SNAPSHOT_CLIENT = ['name', 'company', 'address', 'city', 'postal_code', 'country', 'tax_number', 'is_foreign'];
+
+    protected static function booted(): void
+    {
+        // При издавање: фиксна копија на издавачот, купувачот и курсот; при враќање во нацрт — се брише
+        static::saving(function (Invoice $invoice) {
+            if ($invoice->status === 'draft') {
+                $invoice->snapshot = null;
+            } elseif (!$invoice->snapshot) {
+                $invoice->snapshot = $invoice->buildSnapshot();
+            }
+        });
+    }
+
+    public function buildSnapshot(): array
+    {
+        $agency = $this->user?->agency;
+        $client = $this->client;
+        $rate = null;
+        if ($this->currency && $this->currency !== 'MKD') {
+            $rate = \App\Models\ExchangeRate::getRate($this->currency, ($this->supply_date ?? $this->issue_date)?->toDateString());
+        }
+
+        return [
+            'at' => now()->toIso8601String(),
+            'agency' => $agency ? $agency->only(self::SNAPSHOT_AGENCY) : null,
+            'client' => $client ? $client->only(self::SNAPSHOT_CLIENT) : null,
+            'rate' => $rate,
+            // ДДВ статусот на денот на издавање (белешката „не е ДДВ обврзник“ и ДДВ бројот)
+            'vat_payer' => \App\Services\Accounting\VatService::isPayerOn($agency, $this->issue_date ?? now()),
+        ];
+    }
+
     public function revertBlocker(): ?string
     {
         if ($this->isDraft() || $this->document_type !== 'invoice' || $this->status === 'cancelled') {

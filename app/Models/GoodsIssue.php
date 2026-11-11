@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class GoodsIssue extends Model
 {
+    use \App\Models\Concerns\RespectsLockedPeriod;
+
     protected $fillable = [
         'user_id',
         'client_id',

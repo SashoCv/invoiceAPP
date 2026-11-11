@@ -736,7 +736,11 @@ class StockValuationService
             return 1.0;
         }
 
-        return $this->rateCache[$currency . $date] ??= (ExchangeRate::getRate($currency, $date) ?? 1.0);
+        return $this->rateCache[$currency . $date] ??= (ExchangeRate::getRate($currency, $date) ?? (function () use ($currency, $date) {
+            \Illuminate\Support\Facades\Log::warning('No NBRM rate, using 1.0', ['currency' => $currency, 'date' => $date]);
+
+            return 1.0;
+        })());
     }
 
     /**

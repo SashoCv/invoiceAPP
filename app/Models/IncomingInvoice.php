@@ -8,9 +8,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class IncomingInvoice extends Model
 {
+    use \App\Models\Concerns\RespectsLockedPeriod;
+
+    /** Смее да се менува и во заклучен период (плаќање, документ кон ставката) */
+    protected array $lockFree = ['status', 'paid_amount', 'paid_date', 'efaktura_status_code', 'efaktura_euid'];
+
     use \App\Models\Concerns\Audited;
 
     protected $fillable = [
+        'expense_category_id',
         'efaktura_euid',
         'efaktura_status_code',
         'kind',
@@ -74,5 +80,10 @@ class IncomingInvoice extends Model
     public function auditLabel(): string
     {
         return 'Влезна фактура ' . $this->invoice_number;
+    }
+
+    public function expenseCategory(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ExpenseCategory::class);
     }
 }

@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/Components/ui/card';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatNumber } from '@/lib/utils';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import ExportButtons from '@/Components/Accounting/ExportButtons';
 
 type Sums = { opening_debit: number; opening_credit: number; debit: number; credit: number; total_debit: number; total_credit: number; saldo_debit: number; saldo_credit: number };
 interface Acc extends Sums { code: string; name: string; class: number }
@@ -29,7 +30,10 @@ export default function TrialBalance({ filters, accounts, classes, totals }: Pro
             <h1 className="text-2xl font-bold text-gray-900">{t('books.trial_title')}</h1>
             <p className="mb-4 mt-1 text-sm text-gray-500">{t('books.trial_hint')}</p>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <PeriodFilter url="/accounting/trial-balance" from={filters.from} to={filters.to} />
+                <div className="flex flex-wrap items-center gap-3">
+                    <PeriodFilter url="/accounting/trial-balance" from={filters.from} to={filters.to} />
+                    <ExportButtons report="trial-balance" params={{ from: filters.from, to: filters.to }} />
+                </div>
                 {Math.abs(diff) < 0.01 ? (
                     <span className="flex items-center gap-1.5 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />{t('books.trial_ok')}</span>
                 ) : (

@@ -148,7 +148,12 @@ class EFakturaDocument
 
         $rate = 1.0;
         if ($invoice->currency !== 'MKD') {
-            $rate = (float) ((new CurrencyConverter())->getRate($invoice->currency, $date) ?? 1);
+            $rate = (new CurrencyConverter())->getRate($invoice->currency, $date);
+            if (!$rate) {
+                // Никогаш 1 EUR = 1 ден. во документ до УЈП
+                throw new \RuntimeException(__('efaktura.no_rate', ['currency' => $invoice->currency, 'date' => \Carbon\Carbon::parse($date)->format('d.m.Y')]));
+            }
+            $rate = (float) $rate;
         }
 
         $sellerTin = self::tin($agency?->tax_number);

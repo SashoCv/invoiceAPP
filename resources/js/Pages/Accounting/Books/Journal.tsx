@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { History, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import ExportButtons from '@/Components/Accounting/ExportButtons';
 import type { PaginatedData } from '@/types';
 import { DateInput } from '@/Components/ui/date-input';
 
@@ -51,6 +52,7 @@ export default function Journal({ entries, filters, accountNames, partners }: Pr
                     <p className="mt-1 max-w-3xl text-sm text-gray-500">{t('books.journal_hint')}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                    <ExportButtons report="journal" params={{ from: filters.from, to: filters.to }} />
                     <Button variant="ghost" asChild><Link href="/accounting/audit"><History className="mr-2 h-4 w-4" />{t('books.audit_title')}</Link></Button>
                     <Button variant="outline" onClick={() => setOpeningOpen(true)}><Upload className="mr-2 h-4 w-4" />{t('books.opening_import')}</Button>
                     <Button variant="outline" onClick={() => router.post('/accounting/repost', {}, { preserveScroll: true })}><RefreshCw className="mr-2 h-4 w-4" />{t('books.repost')}</Button>

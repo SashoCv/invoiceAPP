@@ -18,7 +18,7 @@ export interface Employee {
     salary_basis: 'net' | 'gross'; salary: number; bank_account: string | null; bank_name: string | null; personal_allowance: boolean; cost_center_id?: number | null;
 }
 export interface Run { id: number; period: string; payment_date: string; gross: number; contributions: number; pit: number; net: number; status: string; items_count: number }
-export interface Rates { year: number; pio: number; health: number; employment: number; additional: number; pit: number; personal_allowance: number }
+export interface Rates { year: number; pio: number; health: number; employment: number; additional: number; pit: number; personal_allowance: number; max_base?: number | null }
 
 const TONE: Record<string, string> = { draft: 'bg-gray-100 text-gray-700', submitted: 'bg-amber-100 text-amber-800', paid: 'bg-green-100 text-green-700' };
 
@@ -56,6 +56,7 @@ export default function Employees({ employees, runs, rates, costCenters = [] }: 
 
     return (
         <div className="space-y-6">
+            {!rates.max_base && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">{t('payroll.no_max_base', { year: String(rates.year) })}</p>}
             <p className="text-xs text-gray-500">
                 {t('payroll.rates_hint', { year: String(rates.year), pio: String(rates.pio), health: String(rates.health), employment: String(rates.employment), additional: String(rates.additional), pit: String(rates.pit), allowance: formatNumber(rates.personal_allowance, 0) })}
             </p>

@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class GoodsReceipt extends Model
 {
+    use \App\Models\Concerns\RespectsLockedPeriod;
+
     use \App\Models\Concerns\Audited;
 
     protected $fillable = [

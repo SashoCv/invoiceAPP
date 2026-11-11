@@ -19,7 +19,7 @@ interface Tx {
     id: number; date: string; type: 'income' | 'expense'; amount: number; currency: string; counterparty: string | null;
     counterparty_account: string | null; reference: string | null; purpose: string | null; client_id: number | null;
     match_status: 'matched' | 'suggested' | 'unmatched' | 'ignored'; category: string | null;
-    suggestion: { documents?: { type: string; id: number; number: string; open: number }[]; unallocated?: number } | null;
+    suggestion: { documents?: { type: string; id: number; number: string; open: number }[]; unallocated?: number; tax_for?: string } | null;
     allocated: number; allocations: Allocation[];
     check: { code: CheckCode; level: 'warning' | 'info'; params?: Record<string, string> } | null;
     document: { name: string; url: string } | null;
@@ -43,7 +43,7 @@ const STATUS_TONE: Record<string, string> = {
     ignored: 'bg-gray-50 text-gray-400 line-through',
 };
 const PDD_CODES: CheckCode[] = ['needs_pdd', 'needs_pdd_tax', 'pdd_tax_paid', 'pdd_tax_for', 'pdd_contract_ready'];
-const CATEGORIES = ['card_settlement', 'card_purchase', 'expense', 'bank_fee', 'tax', 'salary', 'payroll', 'travel', 'transfer', 'loan', 'owner', 'other'];
+const CATEGORIES = ['card_settlement', 'card_purchase', 'expense', 'bank_fee', 'vat', 'payroll_taxes', 'profit_tax', 'tax', 'salary', 'payroll', 'travel', 'transfer', 'loan', 'owner', 'other'];
 
 export default function BankStatementShow({ statement: s, transactions, partners, contractSuggestions = [], incomeTypes = [] }: Props & { contractSuggestions?: SuggestionGroup[]; incomeTypes?: IncomeTypeOption[] }) {
     const { t } = useTranslation();
@@ -218,7 +218,7 @@ export default function BankStatementShow({ statement: s, transactions, partners
                                     </TableCell>
                                     <TableCell className="min-w-[14rem]">
                                         <span className={cn('rounded px-1.5 py-0.5 text-xs', STATUS_TONE[tx.match_status])}>{t(`bank.status_${tx.match_status}`)}</span>
-                                        {tx.category && <span className="ml-1.5 text-xs text-gray-500">{t(`bank.category_${tx.category}`)}</span>}
+                                        {tx.category && <span className="ml-1.5 text-xs text-gray-500">{t(`bank.category_${tx.category}`)}{tx.suggestion?.tax_for ? ` · ${tx.suggestion.tax_for}` : ''}</span>}
                                         {tx.allocations.map((a) => (
                                             <div key={a.id} className="mt-1 flex items-center gap-1 text-xs">
                                                 <Link2 className="h-3 w-3 text-gray-400" />

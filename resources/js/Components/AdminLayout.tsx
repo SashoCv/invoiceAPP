@@ -15,6 +15,7 @@ import {
     LogOut,
     Menu,
     X,
+    Percent,
 } from 'lucide-react';
 import FynvoLogo from '@/Components/FynvoLogo';
 import type { PageProps } from '@/types';
@@ -84,6 +85,12 @@ export default function AdminLayout({ children }: PropsWithChildren) {
             href: '/admin/notifications',
             icon: Mail,
             active: currentPath.startsWith('/admin/notifications'),
+        },
+        {
+            name: t('admin.payroll_rates'),
+            href: '/admin/payroll-rates',
+            icon: Percent,
+            active: currentPath.startsWith('/admin/payroll-rates'),
         },
     ];
 

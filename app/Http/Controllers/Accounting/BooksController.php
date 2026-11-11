@@ -114,7 +114,18 @@ class BooksController extends Controller
         [$from, $to] = $this->period($request);
         $code = $request->get('account', '120');
         $partnerId = $request->integer('partner_id') ?: null;
+        $d = $this->ledgerData($user, $from, $to, $code, $partnerId);
 
+        return Inertia::render('Accounting/Books/Ledger', [
+            'account' => ['code' => $code, 'name' => $this->accountNames($user->id)[$code] ?? ''],
+            'accounts' => Account::where('user_id', $user->id)->orderBy('code')->get(['code', 'name']),
+            'partnerId' => $partnerId,
+            'filters' => ['from' => $from, 'to' => $to],
+        ] + $d);
+    }
+
+    private function ledgerData($user, string $from, string $to, string $code, ?int $partnerId): array
+    {
         $base = JournalLine::where('user_id', $user->id)->where('account_code', $code)->when($partnerId, fn ($q) => $q->where('partner_id', $partnerId));
         $opening = (clone $base)->where('date', '<', $from)->selectRaw('COALESCE(SUM(debit),0) d, COALESCE(SUM(credit),0) c')->first();
         $balance = (float) $opening->d - (float) $opening->c;
@@ -136,16 +147,12 @@ class BooksController extends Controller
             ->with('partner:id,name,company')->get()->map(fn ($r) => ['id' => $r->partner_id, 'name' => $r->partner?->company ?: $r->partner?->name, 'saldo' => round((float) $r->saldo, 2)])
             ->sortByDesc(fn ($r) => abs($r['saldo']))->values();
 
-        return Inertia::render('Accounting/Books/Ledger', [
-            'account' => ['code' => $code, 'name' => $this->accountNames($user->id)[$code] ?? ''],
-            'accounts' => Account::where('user_id', $user->id)->orderBy('code')->get(['code', 'name']),
-            'partnerId' => $partnerId,
-            'filters' => ['from' => $from, 'to' => $to],
+        return [
             'opening' => round((float) $opening->d - (float) $opening->c, 2),
             'rows' => $rows,
             'totals' => ['debit' => round($rows->sum('debit'), 2), 'credit' => round($rows->sum('credit'), 2), 'closing' => round($balance, 2)],
             'byPartner' => $byPartner,
-        ]);
+        ];
     }
 
     /** Бруто-биланс: почетно салдо, промет во периодот и крајно салдо по сметка, со збир по класа */
@@ -155,6 +162,11 @@ class BooksController extends Controller
         $this->posting->rebuildIfStale($user);
         [$from, $to] = $this->period($request);
 
+        return Inertia::render('Accounting/Books/TrialBalance', ['filters' => ['from' => $from, 'to' => $to]] + $this->trialData($user, $from, $to));
+    }
+
+    private function trialData($user, string $from, string $to): array
+    {
         $rows = JournalLine::where('user_id', $user->id)->where('date', '<=', $to)
             ->selectRaw('account_code,
                 SUM(CASE WHEN date < ? THEN debit ELSE 0 END) as od, SUM(CASE WHEN date < ? THEN credit ELSE 0 END) as oc,
@@ -176,13 +188,96 @@ class BooksController extends Controller
         $sum = fn ($rows) => collect(['opening_debit', 'opening_credit', 'debit', 'credit', 'total_debit', 'total_credit', 'saldo_debit', 'saldo_credit'])
             ->mapWithKeys(fn ($k) => [$k => round($rows->sum($k), 2)]);
 
-        return Inertia::render('Accounting/Books/TrialBalance', [
-            'filters' => ['from' => $from, 'to' => $to],
+        return [
             'accounts' => $accounts,
             'classes' => $accounts->groupBy('class')->map(fn ($g, $c) => ['class' => $c, 'name' => \App\Models\Account::chartMeta()['classes'][$c] ?? ''] + $sum($g)->all())->values(),
             'totals' => $sum($accounts),
-            'warnings' => $this->posting->isStale($user) ? [] : [],
-        ]);
+            'warnings' => [],
+        ];
+    }
+
+    /**
+     * Извоз за сметководителот: дневник, картица на конто (со аналитика по партнер) и бруто-биланс,
+     * во Excel или PDF, за избраниот период — истите бројки како на екранот.
+     */
+    public function export(Request $request, string $report)
+    {
+        abort_unless(in_array($report, ['journal', 'ledger', 'trial-balance'], true), 404);
+        $user = $request->user();
+        $this->posting->rebuildIfStale($user);
+        [$from, $to] = $this->period($request);
+        $format = $request->get('format') === 'pdf' ? 'pdf' : 'xlsx';
+        $names = $this->accountNames($user->id);
+        $n = fn ($v) => round((float) $v, 2);
+
+        if ($report === 'journal') {
+            $title = __('books.export_journal');
+            $head = [__('books.col_number'), __('books.col_date'), __('books.col_account'), __('books.col_description'), __('books.col_partner'), __('books.col_debit'), __('books.col_credit')];
+            $rows = [];
+            JournalEntry::where('user_id', $user->id)->whereBetween('date', [$from, $to])
+                ->with(['lines' => fn ($q) => $q->orderByDesc('debit')->orderBy('id'), 'lines.partner:id,name,company'])
+                ->orderBy('date')->orderBy('number')->chunk(500, function ($entries) use (&$rows, $names, $n) {
+                    foreach ($entries as $e) {
+                        foreach ($e->lines as $l) {
+                            $rows[] = [$e->number, $e->date->format('d.m.Y'), $l->account_code . ' ' . ($names[$l->account_code] ?? ''),
+                                $l->description ?: $e->description, $l->partner?->company ?: $l->partner?->name, $n($l->debit), $n($l->credit)];
+                        }
+                    }
+                });
+            $totals = ['', '', '', '', __('books.total'), $n(array_sum(array_column($rows, 5))), $n(array_sum(array_column($rows, 6)))];
+            $orientation = 'landscape';
+        } elseif ($report === 'ledger') {
+            $code = $request->get('account', '120');
+            $partnerId = $request->integer('partner_id') ?: null;
+            $d = $this->ledgerData($user, $from, $to, $code, $partnerId);
+            $partner = $partnerId ? $user->clients()->find($partnerId) : null;
+            $title = __('books.export_ledger', ['code' => $code, 'name' => $names[$code] ?? '']) . ($partner ? ' — ' . ($partner->company ?: $partner->name) : '');
+            $head = [__('books.col_date'), __('books.col_number'), __('books.col_description'), __('books.col_partner'), __('books.col_debit'), __('books.col_credit'), __('books.col_balance')];
+            $rows = [['', '', __('books.opening_balance'), '', '', '', $n($d['opening'])]];
+            foreach ($d['rows'] as $r) {
+                $rows[] = [\Carbon\Carbon::parse($r['date'])->format('d.m.Y'), $r['number'], $r['description'], $r['partner'], $n($r['debit']), $n($r['credit']), $n($r['balance'])];
+            }
+            $totals = ['', '', __('books.total'), '', $d['totals']['debit'], $d['totals']['credit'], $d['totals']['closing']];
+            $orientation = 'landscape';
+        } else {
+            $d = $this->trialData($user, $from, $to);
+            $title = __('books.export_trial_balance');
+            $head = [__('books.col_account'), __('books.col_name'), __('books.col_opening_debit'), __('books.col_opening_credit'), __('books.col_debit'), __('books.col_credit'),
+                __('books.col_total_debit'), __('books.col_total_credit'), __('books.col_saldo_debit'), __('books.col_saldo_credit')];
+            $rows = $d['accounts']->map(fn ($a) => [$a['code'], $a['name'], $a['opening_debit'], $a['opening_credit'], $a['debit'], $a['credit'], $a['total_debit'], $a['total_credit'], $a['saldo_debit'], $a['saldo_credit']])->all();
+            $t = $d['totals'];
+            $totals = ['', __('books.total'), $t['opening_debit'], $t['opening_credit'], $t['debit'], $t['credit'], $t['total_debit'], $t['total_credit'], $t['saldo_debit'], $t['saldo_credit']];
+            $orientation = 'landscape';
+        }
+
+        $company = $user->agency?->name ?? $user->name;
+        $period = \Carbon\Carbon::parse($from)->format('d.m.Y') . ' – ' . \Carbon\Carbon::parse($to)->format('d.m.Y');
+        $file = \Illuminate\Support\Str::slug(\Illuminate\Support\Str::ascii($title), '_') . '_' . $from . '_' . $to;
+
+        if ($format === 'pdf') {
+            return \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.books-report', compact('title', 'company', 'period', 'head', 'rows', 'totals'))
+                ->setPaper('a4', $orientation)->download($file . '.pdf');
+        }
+
+        $sheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $ws = $sheet->getActiveSheet();
+        $ws->setTitle(mb_substr($report, 0, 31));
+        $ws->fromArray([[$company], [$title], [$period], []], null, 'A1');
+        $ws->fromArray($head, null, 'A5');
+        $ws->fromArray(array_merge($rows, [$totals]), null, 'A6', true);
+        $ws->getStyle('A1:A2')->getFont()->setBold(true);
+        $last = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($head));
+        $ws->getStyle("A5:{$last}5")->getFont()->setBold(true);
+        $end = 6 + count($rows);
+        $ws->getStyle("A{$end}:{$last}{$end}")->getFont()->setBold(true);
+        $ws->getStyle("A6:{$last}{$end}")->getNumberFormat()->setFormatCode('#,##0.00');
+        foreach (range(1, count($head)) as $i) {
+            $ws->getColumnDimensionByColumn($i)->setAutoSize(true);
+        }
+
+        return response()->streamDownload(function () use ($sheet) {
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($sheet))->save('php://output');
+        }, $file . '.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     /** Сметковен план + стандардни сметки за книжење + период на книгите */
