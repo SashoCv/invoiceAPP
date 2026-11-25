@@ -198,6 +198,7 @@ export default function InvoiceForm({ mode, invoice, clients, articles, bundles 
     void lineGross;
 
     const totals = useMemo(() => {
+        const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
         const byRate = new Map<number, { base: number; vat: number }>();
         let gross = 0;
         let discount = 0;
@@ -207,21 +208,20 @@ export default function InvoiceForm({ mode, invoice, clients, articles, bundles 
             const r = effectiveTax(l.tax_rate);
             const row = byRate.get(r) ?? { base: 0, vat: 0 };
             row.base += net;
-            row.vat += (net * r) / 100;
+            row.vat += round2((net * r) / 100);
             byRate.set(r, row);
             gross += base;
             discount += base - net;
         }
-        // Како на серверот: основица по стапка заокружена на 2 децимали, ДДВ од заокружената основица
-        const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-        for (const [r, row] of byRate) {
+        // Како на серверот и на PDF-от: ДДВ по ставка заокружен на 2 децимали, па збир
+        const netRaw = [...byRate.values()].reduce((s, r) => s + r.base, 0);
+        for (const row of byRate.values()) {
             row.base = round2(row.base);
-            row.vat = round2((row.base * r) / 100);
+            row.vat = round2(row.vat);
         }
-        const net = [...byRate.values()].reduce((s, r) => s + r.base, 0);
-        const vat = [...byRate.values()].reduce((s, r) => s + r.vat, 0);
-        let total = round2(net + vat);
-        if (data.currency === 'MKD') total = Math.round(total);
+        const net = round2(netRaw);
+        const vat = round2([...byRate.values()].reduce((s, r) => s + r.vat, 0));
+        const total = data.currency === 'MKD' ? Math.round(netRaw + vat) : round2(netRaw + vat);
         return { byRate: [...byRate.entries()].sort((a, b) => b[0] - a[0]), gross, discount, net, vat, total };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [data.lines, data.currency, data.vat_regime, isVatPayer, isForeign]);

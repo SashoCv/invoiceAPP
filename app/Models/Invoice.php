@@ -255,28 +255,19 @@ class Invoice extends Model
 
     public function calculateTotals(): void
     {
-        // ДДВ се пресметува по стапка од заокружената основица (како на фактурата и во ДДВ-04),
-        // за основица + ДДВ = вкупно до денар/цент, без разлики од заокружување по ставка.
-        $byRate = [];
-        foreach ($this->items as $item) {
-            $net = $item->quantity * $item->unit_price * (1 - $item->discount / 100) * (1 - ($item->additional_discount ?? 0) / 100);
-            $rate = (string) (float) $item->tax_rate;
-            $byRate[$rate] = ($byRate[$rate] ?? 0) + $net;
-        }
+        // ДДВ = збир од ДДВ на ставките (секоја заокружена на 2 децимали) — истото што се печати
+        // на фактурата (PDF) и што го собира ДДВ-04, па книжењето (230) не отстапува за дени.
         $subtotal = 0.0;
         $tax = 0.0;
-        foreach ($byRate as $rate => $net) {
-            $base = round($net, 2);
-            $subtotal += $base;
-            $tax += round($base * (float) $rate / 100, 2);
+        foreach ($this->items as $item) {
+            $net = $item->quantity * $item->unit_price * (1 - $item->discount / 100) * (1 - ($item->additional_discount ?? 0) / 100);
+            $subtotal += $net;
+            $tax += round($net * (float) $item->tax_rate / 100, 2);
         }
         $this->subtotal = round($subtotal, 2);
         $this->tax_amount = round($tax, 2);
-        $this->total = round($subtotal + $tax, 2);
-
-        if ($this->currency === 'MKD') {
-            $this->total = round($this->total);
-        }
+        // Денари: заокружување на цел денар од незаокружениот збир (без двојно заокружување)
+        $this->total = $this->currency === 'MKD' ? round($subtotal + $tax) : round($subtotal + $tax, 2);
 
         $this->save();
     }

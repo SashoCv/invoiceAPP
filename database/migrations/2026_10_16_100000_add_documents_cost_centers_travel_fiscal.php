@@ -79,6 +79,9 @@ return new class extends Migration
             $table->unsignedInteger('receipts')->nullable()->after('other');
             $table->foreignId('cost_center_id')->nullable()->after('receipts')->constrained('cost_centers')->nullOnDelete();
         });
+        // Постоечките извештаи се внесени по стариот начин (го заменуваат прометот на денот во ЕТ):
+        // со „register“ би се додале на фактурите и Shopify — двоен промет, ДДВ-04 и книжење
+        \Illuminate\Support\Facades\DB::table('daily_fiscal_reports')->update(['mode' => 'day']);
 
         // Патни налози: службено патување во земјата и странство, дневници, км, сметки, аконтација
         Schema::create('travel_orders', function (Blueprint $table) {
