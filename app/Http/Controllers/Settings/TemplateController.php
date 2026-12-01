@@ -43,8 +43,8 @@ class TemplateController extends Controller implements HasMiddleware
     {
         return Inertia::render('Settings/Templates', [
             'templates' => self::$templates,
-            'currentInvoiceTemplate' => $request->user()->invoice_template ?? 'classic',
-            'currentProformaTemplate' => $request->user()->proforma_template ?? 'classic',
+            'currentInvoiceTemplate' => $request->user()->invoice_template ?? 'formal',
+            'currentProformaTemplate' => $request->user()->proforma_template ?? 'formal',
             'currentOfferTemplate' => $request->user()->offer_template ?? 'classic',
             'agency' => $request->user()->agency,
         ]);

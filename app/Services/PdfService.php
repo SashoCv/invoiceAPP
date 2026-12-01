@@ -32,7 +32,7 @@ class PdfService
         $invoice->load(['client', 'branch', 'items.article:id,unit', 'user.agency', 'user.bankAccounts', 'related', 'advances.advanceInvoice']);
         $this->applySnapshot($invoice);
 
-        $template = $invoice->user->invoice_template ?? 'classic';
+        $template = $invoice->user->invoice_template ?? 'formal';
         $bankAccount = $this->getDefaultBankAccount($invoice->user, $invoice->currency);
 
         // Јазик на документот (фактура кон странство: англиски или двојазично)
@@ -228,7 +228,7 @@ class PdfService
     {
         $proforma->load(['client', 'branch', 'items', 'user.agency', 'user.bankAccounts']);
 
-        $template = $proforma->user->proforma_template ?? $proforma->user->invoice_template ?? 'classic';
+        $template = $proforma->user->proforma_template ?? $proforma->user->invoice_template ?? 'formal';
         $bankAccount = $this->getDefaultBankAccount($proforma->user, $proforma->currency);
         \App\Support\DocumentLabels::use($proforma->language);
 

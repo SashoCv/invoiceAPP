@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/Components/AppLayout';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/hooks/use-translation';
+import { useSubscription } from '@/hooks/use-subscription';
 import { User, Building2, CreditCard, FileCode, Wallet, ShoppingBag, Percent, UserCheck, FileCode2, LucideIcon } from 'lucide-react';
 
 interface Tab { name: string; href: string; icon: LucideIcon }
@@ -10,6 +11,7 @@ interface Tab { name: string; href: string; icon: LucideIcon }
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const { t } = useTranslation();
     const currentPath = usePage().url;
+    const { hasBusiness } = useSubscription();
 
     const groups: { label: string; tabs: Tab[] }[] = [
         {
@@ -32,7 +34,8 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
             label: t('settings.group_integrations'),
             tabs: [
                 { name: t('efaktura.nav_settings'), href: '/settings/efaktura', icon: FileCode2 },
-                { name: 'Shopify', href: '/settings/shopify', icon: ShoppingBag },
+                // Shopify е во пакетот „Бизнис“
+                ...(hasBusiness ? [{ name: 'Shopify', href: '/settings/shopify', icon: ShoppingBag }] : []),
                 { name: t('access.title'), href: '/settings/access', icon: UserCheck },
             ],
         },

@@ -9,6 +9,7 @@ import { Button } from '@/Components/ui/button';
 import Panel from '@/Components/Dashboard/Panel';
 import MonthlyBars, { BarLegend } from '@/Components/Dashboard/MonthlyBars';
 import { useTranslation } from '@/hooks/use-translation';
+import { useSubscription } from '@/hooks/use-subscription';
 import { cn, formatNumber, formatDate } from '@/lib/utils';
 import { ChevronRight, FileText, Receipt, Wallet } from 'lucide-react';
 import type { Invoice } from '@/types';
@@ -84,6 +85,7 @@ export default function Dashboard({
     onboarding = null,
 }: DashboardProps & { onboarding?: OnboardingStep[] | null }) {
     const { t } = useTranslation();
+    const { hasBusiness } = useSubscription();
     const [fromDate, setFromDate] = useState(from);
     const [toDate, setToDate] = useState(to);
 
@@ -174,7 +176,7 @@ export default function Dashboard({
                         <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight text-gray-900">
                             {formatNumber(totalRevenue, 0)}<span className="ml-1.5 text-sm font-normal text-gray-400">{displayCurrency}</span>
                         </p>
-                        <p className="text-xs text-gray-500">{t('dashboard.invoices_and_shopify')}</p>
+                        <p className="text-xs text-gray-500">{t(hasBusiness ? 'dashboard.invoices_and_shopify' : 'navigation.invoices')}</p>
                         <div className="mt-auto pt-3"><Sparkline values={monthlyData.map((m) => m.revenue)} stroke="stroke-blue-600" fill="fill-blue-50" /></div>
                     </div>
 

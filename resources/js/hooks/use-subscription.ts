@@ -11,6 +11,7 @@ export function useSubscription() {
         expiresAt: auth.subscription?.expiresAt ?? null,
         daysRemaining: auth.subscription?.daysRemaining ?? null,
         plan: auth.subscription?.plan ?? 'basic',
+        hasBusiness: auth.subscription?.hasBusiness ?? true,
         hasAccounting: auth.subscription?.hasAccounting ?? false,
     };
 }

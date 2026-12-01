@@ -88,18 +88,20 @@ Route::middleware('auth')->group(function () {
         Route::get('/templates/preview', [TemplateController::class, 'preview'])->name('templates.preview');
         Route::put('/templates', [TemplateController::class, 'update'])->name('templates.update');
 
-        // Shopify
-        Route::get('/shopify', [ShopifyController::class, 'index'])->name('shopify');
-        Route::post('/shopify/connect', [ShopifyController::class, 'connect'])->name('shopify.connect');
-        Route::post('/shopify/disconnect', [ShopifyController::class, 'disconnect'])->name('shopify.disconnect');
-        Route::post('/shopify/reauthorize', [ShopifyController::class, 'reauthorize'])->name('shopify.reauthorize');
-        Route::post('/shopify/apply-mappings', [ShopifyController::class, 'applyMappings'])->name('shopify.apply-mappings');
-        Route::get('/shopify/products', [ShopifyController::class, 'fetchProducts'])->name('shopify.products');
-        Route::post('/shopify/mappings', [ShopifyController::class, 'saveMapping'])->name('shopify.mappings.store');
-        Route::delete('/shopify/mappings/{mapping}', [ShopifyController::class, 'deleteMapping'])->name('shopify.mappings.destroy');
-        Route::post('/shopify/auto-match', [ShopifyController::class, 'autoMatch'])->name('shopify.auto-match');
-        Route::post('/shopify/sync', [ShopifyController::class, 'syncOrders'])->name('shopify.sync');
-        Route::get('/shopify/callback', [ShopifyController::class, 'callback'])->name('shopify.callback');
+        // Shopify (пакет „Бизнис“)
+        Route::middleware('business')->group(function () {
+            Route::get('/shopify', [ShopifyController::class, 'index'])->name('shopify');
+            Route::post('/shopify/connect', [ShopifyController::class, 'connect'])->name('shopify.connect');
+            Route::post('/shopify/disconnect', [ShopifyController::class, 'disconnect'])->name('shopify.disconnect');
+            Route::post('/shopify/reauthorize', [ShopifyController::class, 'reauthorize'])->name('shopify.reauthorize');
+            Route::post('/shopify/apply-mappings', [ShopifyController::class, 'applyMappings'])->name('shopify.apply-mappings');
+            Route::get('/shopify/products', [ShopifyController::class, 'fetchProducts'])->name('shopify.products');
+            Route::post('/shopify/mappings', [ShopifyController::class, 'saveMapping'])->name('shopify.mappings.store');
+            Route::delete('/shopify/mappings/{mapping}', [ShopifyController::class, 'deleteMapping'])->name('shopify.mappings.destroy');
+            Route::post('/shopify/auto-match', [ShopifyController::class, 'autoMatch'])->name('shopify.auto-match');
+            Route::post('/shopify/sync', [ShopifyController::class, 'syncOrders'])->name('shopify.sync');
+            Route::get('/shopify/callback', [ShopifyController::class, 'callback'])->name('shopify.callback');
+        });
     });
 
     // Redirect old profile.edit to new settings
@@ -119,53 +121,56 @@ Route::middleware('auth')->group(function () {
     // Articles
     Route::resource('articles', ArticleController::class)->except(['show']);
 
-    // Inventory
-    Route::get('warehouse', [\App\Http\Controllers\WarehouseDashboardController::class, 'index'])->name('warehouse.dashboard');
-    Route::get('profitability', [ProfitabilityController::class, 'index'])->name('profitability');
+    // Пакет „Бизнис“: магацин, Shopify и извештаи (без него, страница со опис на пакетот)
+    Route::middleware('business')->group(function () {
+        // Inventory
+        Route::get('warehouse', [\App\Http\Controllers\WarehouseDashboardController::class, 'index'])->name('warehouse.dashboard');
+        Route::get('profitability', [ProfitabilityController::class, 'index'])->name('profitability');
 
-    // Trade ledger (Образец ЕТ — Евиденција во трговија)
-    Route::get('trade-ledger', [\App\Http\Controllers\TradeLedgerController::class, 'index'])->name('trade-ledger.index');
-    Route::get('trade-ledger/pdf', [\App\Http\Controllers\TradeLedgerController::class, 'exportPdf'])->name('trade-ledger.pdf');
-    Route::get('trade-ledger/leveling/{date}', [\App\Http\Controllers\TradeLedgerController::class, 'levelingPdf'])->where('date', '\d{4}-\d{2}-\d{2}')->name('trade-ledger.leveling');
-    // Daily financial report (дневна продажба на артикли — ЕТ / МЕГТ)
-    Route::get('daily-financial-report', [\App\Http\Controllers\DailyFinancialReportController::class, 'index'])->name('daily-financial-report.index');
-    Route::get('daily-financial-report/pdf', [\App\Http\Controllers\DailyFinancialReportController::class, 'exportPdf'])->name('daily-financial-report.pdf');
+        // Trade ledger (Образец ЕТ — Евиденција во трговија)
+        Route::get('trade-ledger', [\App\Http\Controllers\TradeLedgerController::class, 'index'])->name('trade-ledger.index');
+        Route::get('trade-ledger/pdf', [\App\Http\Controllers\TradeLedgerController::class, 'exportPdf'])->name('trade-ledger.pdf');
+        Route::get('trade-ledger/leveling/{date}', [\App\Http\Controllers\TradeLedgerController::class, 'levelingPdf'])->where('date', '\d{4}-\d{2}-\d{2}')->name('trade-ledger.leveling');
+        // Daily financial report (дневна продажба на артикли — ЕТ / МЕГТ)
+        Route::get('daily-financial-report', [\App\Http\Controllers\DailyFinancialReportController::class, 'index'])->name('daily-financial-report.index');
+        Route::get('daily-financial-report/pdf', [\App\Http\Controllers\DailyFinancialReportController::class, 'exportPdf'])->name('daily-financial-report.pdf');
 
-    Route::get('accounting-reports', [\App\Http\Controllers\AccountingReportController::class, 'index'])->name('accounting-reports.index');
-    Route::get('accounting-reports/pdf', [\App\Http\Controllers\AccountingReportController::class, 'exportPdf'])->name('accounting-reports.pdf');
-    Route::get('accounting-reports/csv', [\App\Http\Controllers\AccountingReportController::class, 'exportCsv'])->name('accounting-reports.csv');
-    Route::get('accounting-reports/metg/{article}', [\App\Http\Controllers\AccountingReportController::class, 'metgPdf'])->whereNumber('article')->name('accounting-reports.metg');
-    Route::post('accounting-reports/manual-costs', [\App\Http\Controllers\AccountingReportController::class, 'updateManualCosts'])->middleware('subscribed')->name('accounting-reports.manual-costs');
+        Route::get('accounting-reports', [\App\Http\Controllers\AccountingReportController::class, 'index'])->name('accounting-reports.index');
+        Route::get('accounting-reports/pdf', [\App\Http\Controllers\AccountingReportController::class, 'exportPdf'])->name('accounting-reports.pdf');
+        Route::get('accounting-reports/csv', [\App\Http\Controllers\AccountingReportController::class, 'exportCsv'])->name('accounting-reports.csv');
+        Route::get('accounting-reports/metg/{article}', [\App\Http\Controllers\AccountingReportController::class, 'metgPdf'])->whereNumber('article')->name('accounting-reports.metg');
+        Route::post('accounting-reports/manual-costs', [\App\Http\Controllers\AccountingReportController::class, 'updateManualCosts'])->middleware('subscribed')->name('accounting-reports.manual-costs');
 
-    Route::post('trade-ledger/reports', [\App\Http\Controllers\TradeLedgerController::class, 'storeReport'])->name('trade-ledger.reports.store');
-    Route::put('trade-ledger/reports/{dailyFiscalReport}', [\App\Http\Controllers\TradeLedgerController::class, 'updateReport'])->name('trade-ledger.reports.update');
-    Route::delete('trade-ledger/reports/{dailyFiscalReport}', [\App\Http\Controllers\TradeLedgerController::class, 'destroyReport'])->name('trade-ledger.reports.destroy');
+        Route::post('trade-ledger/reports', [\App\Http\Controllers\TradeLedgerController::class, 'storeReport'])->name('trade-ledger.reports.store');
+        Route::put('trade-ledger/reports/{dailyFiscalReport}', [\App\Http\Controllers\TradeLedgerController::class, 'updateReport'])->name('trade-ledger.reports.update');
+        Route::delete('trade-ledger/reports/{dailyFiscalReport}', [\App\Http\Controllers\TradeLedgerController::class, 'destroyReport'])->name('trade-ledger.reports.destroy');
 
-    // Shopify
-    Route::get('shopify/profitability', [ShopifyProfitabilityController::class, 'index'])->name('shopify.profitability');
-    Route::get('shopify/payment-check', [\App\Http\Controllers\ShopifyPaymentAuditController::class, 'index'])->name('shopify.payment-check');
-    Route::post('shopify/payment-check/import-all', [\App\Http\Controllers\ShopifyPaymentAuditController::class, 'importAll'])->middleware('subscribed')->name('shopify.payment-check.import-all');
-    Route::post('shopify/payment-check/import/{shopifyOrderId}', [\App\Http\Controllers\ShopifyPaymentAuditController::class, 'import'])->whereNumber('shopifyOrderId')->middleware('subscribed')->name('shopify.payment-check.import');
-    Route::get('shopify/orders', [ShopifyOrderController::class, 'index'])->name('shopify.orders.index');
-    Route::get('shopify/orders/pending', [ShopifyOrderController::class, 'pending'])->name('shopify.orders.pending');
-    Route::get('shopify/orders/{shopifyOrder}', [ShopifyOrderController::class, 'show'])->name('shopify.orders.show');
-    Route::post('inventory/{article}/adjust-stock', [InventoryItemController::class, 'adjustStock'])->name('inventory.adjust-stock');
-    Route::delete('inventory/{article}/movements/{movement}', [InventoryItemController::class, 'destroyMovement'])->name('inventory.movements.destroy');
-    Route::get('inventory/export/pdf', [InventoryItemController::class, 'exportPdf'])->name('inventory.export.pdf');
-    Route::resource('inventory', InventoryItemController::class)->except(['create', 'edit']);
-    Route::get('goods-receipts/export/csv', [ExportController::class, 'exportGoodsReceipts'])->name('goods-receipts.export.csv');
-    Route::get('goods-receipts/{goodsReceipt}/pdf', [PdfController::class, 'goodsReceipt'])->name('goods-receipts.pdf');
-    Route::get('goods-receipts/{goodsReceipt}/plt', [PdfController::class, 'goodsReceiptPlt'])->name('goods-receipts.plt');
-    Route::get('goods-receipts/{goodsReceipt}/pdf/preview', [PdfController::class, 'goodsReceiptPreview'])->name('goods-receipts.pdf.preview');
-    Route::resource('goods-receipts', \App\Http\Controllers\GoodsReceiptController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
-    Route::get('goods-issues/{goodsIssue}/pdf', [PdfController::class, 'goodsIssue'])->name('goods-issues.pdf');
-    Route::get('goods-issues/{goodsIssue}/pdf/preview', [PdfController::class, 'goodsIssuePreview'])->name('goods-issues.pdf.preview');
-    Route::resource('goods-issues', \App\Http\Controllers\GoodsIssueController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
-    Route::get('purchase-prices', [\App\Http\Controllers\PurchasePriceController::class, 'index'])->name('purchase-prices.index');
-    Route::get('purchase-prices/export', [\App\Http\Controllers\PurchasePriceController::class, 'export'])->name('purchase-prices.export');
+        // Shopify
+        Route::get('shopify/profitability', [ShopifyProfitabilityController::class, 'index'])->name('shopify.profitability');
+        Route::get('shopify/payment-check', [\App\Http\Controllers\ShopifyPaymentAuditController::class, 'index'])->name('shopify.payment-check');
+        Route::post('shopify/payment-check/import-all', [\App\Http\Controllers\ShopifyPaymentAuditController::class, 'importAll'])->middleware('subscribed')->name('shopify.payment-check.import-all');
+        Route::post('shopify/payment-check/import/{shopifyOrderId}', [\App\Http\Controllers\ShopifyPaymentAuditController::class, 'import'])->whereNumber('shopifyOrderId')->middleware('subscribed')->name('shopify.payment-check.import');
+        Route::get('shopify/orders', [ShopifyOrderController::class, 'index'])->name('shopify.orders.index');
+        Route::get('shopify/orders/pending', [ShopifyOrderController::class, 'pending'])->name('shopify.orders.pending');
+        Route::get('shopify/orders/{shopifyOrder}', [ShopifyOrderController::class, 'show'])->name('shopify.orders.show');
+        Route::post('inventory/{article}/adjust-stock', [InventoryItemController::class, 'adjustStock'])->name('inventory.adjust-stock');
+        Route::delete('inventory/{article}/movements/{movement}', [InventoryItemController::class, 'destroyMovement'])->name('inventory.movements.destroy');
+        Route::get('inventory/export/pdf', [InventoryItemController::class, 'exportPdf'])->name('inventory.export.pdf');
+        Route::resource('inventory', InventoryItemController::class)->except(['create', 'edit']);
+        Route::get('goods-receipts/export/csv', [ExportController::class, 'exportGoodsReceipts'])->name('goods-receipts.export.csv');
+        Route::get('goods-receipts/{goodsReceipt}/pdf', [PdfController::class, 'goodsReceipt'])->name('goods-receipts.pdf');
+        Route::get('goods-receipts/{goodsReceipt}/plt', [PdfController::class, 'goodsReceiptPlt'])->name('goods-receipts.plt');
+        Route::get('goods-receipts/{goodsReceipt}/pdf/preview', [PdfController::class, 'goodsReceiptPreview'])->name('goods-receipts.pdf.preview');
+        Route::resource('goods-receipts', \App\Http\Controllers\GoodsReceiptController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
+        Route::get('goods-issues/{goodsIssue}/pdf', [PdfController::class, 'goodsIssue'])->name('goods-issues.pdf');
+        Route::get('goods-issues/{goodsIssue}/pdf/preview', [PdfController::class, 'goodsIssuePreview'])->name('goods-issues.pdf.preview');
+        Route::resource('goods-issues', \App\Http\Controllers\GoodsIssueController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
+        Route::get('purchase-prices', [\App\Http\Controllers\PurchasePriceController::class, 'index'])->name('purchase-prices.index');
+        Route::get('purchase-prices/export', [\App\Http\Controllers\PurchasePriceController::class, 'export'])->name('purchase-prices.export');
 
-    // Bundles
-    Route::resource('bundles', BundleController::class)->except(['index', 'show']);
+        // Bundles
+        Route::resource('bundles', BundleController::class)->except(['index', 'show']);
+    });
 
     // Expenses
     Route::get('expenses', [ExpenseController::class, 'index'])->name('expenses.index');
@@ -184,12 +189,14 @@ Route::middleware('auth')->group(function () {
     Route::delete('expenses/incoming/{incomingInvoice}', [ExpenseController::class, 'destroyIncoming'])->name('expenses.incoming.destroy');
     Route::post('expenses/incoming/{incomingInvoice}/toggle-status', [ExpenseController::class, 'toggleIncomingStatus'])->name('expenses.incoming.toggle-status');
 
-    // Bank Transactions
-    Route::get('bank-transactions/export/csv', [ExportController::class, 'exportBankTransactions'])->name('bank-transactions.export.csv');
-    Route::get('bank-transactions', [BankTransactionController::class, 'index'])->name('bank-transactions.index');
-    Route::post('bank-transactions', [BankTransactionController::class, 'store'])->name('bank-transactions.store');
-    Route::put('bank-transactions/{bankTransaction}', [BankTransactionController::class, 'update'])->name('bank-transactions.update');
-    Route::delete('bank-transactions/{bankTransaction}', [BankTransactionController::class, 'destroy'])->name('bank-transactions.destroy');
+    // Bank Transactions (пакет „Бизнис“)
+    Route::middleware('business')->group(function () {
+        Route::get('bank-transactions/export/csv', [ExportController::class, 'exportBankTransactions'])->name('bank-transactions.export.csv');
+        Route::get('bank-transactions', [BankTransactionController::class, 'index'])->name('bank-transactions.index');
+        Route::post('bank-transactions', [BankTransactionController::class, 'store'])->name('bank-transactions.store');
+        Route::put('bank-transactions/{bankTransaction}', [BankTransactionController::class, 'update'])->name('bank-transactions.update');
+        Route::delete('bank-transactions/{bankTransaction}', [BankTransactionController::class, 'destroy'])->name('bank-transactions.destroy');
+    });
 
     // CSV Exports
     Route::get('invoices/export/csv', [ExportController::class, 'exportInvoices'])->name('invoices.export.csv');
@@ -272,6 +279,7 @@ Route::middleware('auth')->group(function () {
     Route::post('company/back', [\App\Http\Controllers\Settings\AccessController::class, 'back'])->name('company.back');
 
     // Пакет „Сметководство“
+    Route::get('package/business', [\App\Http\Controllers\Accounting\PackageController::class, 'business'])->name('package.business');
     Route::get('accounting/package', [\App\Http\Controllers\Accounting\PackageController::class, 'show'])->name('accounting.package');
     Route::middleware('accounting')->prefix('accounting')->name('accounting.')->group(function () {
         // Плати и исплати: договори на дело, е-ПДД пресметки
@@ -374,8 +382,8 @@ Route::middleware('auth')->group(function () {
     Route::get('payments', [\App\Http\Controllers\PaymentController::class, 'index'])->name('payments.index');
     Route::get('payments/ios/{partner}', [\App\Http\Controllers\PaymentController::class, 'ios'])->whereNumber('partner')->name('payments.ios');
 
-    // Изводи: увоз, автоматско поврзување, распределба
-    Route::controller(\App\Http\Controllers\BankStatementController::class)->group(function () {
+    // Изводи: увоз, автоматско поврзување, распределба (пакет „Бизнис“)
+    Route::controller(\App\Http\Controllers\BankStatementController::class)->middleware('business')->group(function () {
         Route::get('bank-statements', 'index')->name('bank-statements.index');
         Route::post('bank-statements/preview', 'preview')->name('bank-statements.preview');
         Route::post('bank-statements/import', 'import')->name('bank-statements.import');

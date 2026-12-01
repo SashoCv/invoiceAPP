@@ -197,7 +197,7 @@ export default function ShowProforma({ proforma }: ShowProformaProps) {
                             type="proforma"
                             agency={agency}
                             bankAccount={bankAccount}
-                            template={proforma.user?.proforma_template || proforma.user?.invoice_template || 'classic'}
+                            template={proforma.user?.proforma_template || proforma.user?.invoice_template || 'formal'}
                         />
                     </DialogContent>
                 </Dialog>

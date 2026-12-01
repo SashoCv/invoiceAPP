@@ -8,7 +8,7 @@ import { Sparkles } from 'lucide-react';
 const KEY = 'whats-new-2026-10-accounting';
 
 /** Кратко „Што е ново“ по update — се прикажува еднаш, може да се затвори засекогаш */
-export default function WhatsNew({ hasAccounting }: { hasAccounting: boolean }) {
+export default function WhatsNew({ hasAccounting, hasBusiness = true }: { hasAccounting: boolean; hasBusiness?: boolean }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
 
@@ -32,7 +32,7 @@ export default function WhatsNew({ hasAccounting }: { hasAccounting: boolean }) 
     const items: [string, string][] = [
         ['whatsnew.vat', '/settings/tax'],
         ['whatsnew.payments', '/payments'],
-        ['whatsnew.bank', '/bank-statements'],
+        ...(hasBusiness ? [['whatsnew.bank', '/bank-statements'] as [string, string]] : []),
         ['whatsnew.partners', '/clients?type=suppliers'],
         ['whatsnew.efaktura', '/invoices'],
         [hasAccounting ? 'whatsnew.accounting' : 'whatsnew.accounting_locked', hasAccounting ? '/accounting/journal' : '/accounting/package'],

@@ -156,8 +156,22 @@ return [
     'soon_title' => 'In progress',
     'soon_text' => 'This part of the "Accounting" package is being built. It will appear here when ready.',
 
+    'business_package_title' => '"Business" package',
+    'business_package_subtitle' => 'Everything in "Invoicing", plus warehouse, online sales, bank and reports.',
+    'business_package_cta' => 'This is part of the "Business" package. Contact us to enable it.',
+    'business_package_active' => 'The "Business" package is enabled.',
+    'business_package_features' => [
+        'Warehouse: stock per article, goods receipts and issues, bundles and stock count',
+        'Purchase prices at moving average cost and profitability per article',
+        'Shopify: orders, sales and payment checks',
+        'Bank: statement import and automatic matching of payments to invoices',
+        'Trade ledger, daily financial report and accounting reports',
+    ],
+    'business_locked' => 'Warehouse, Shopify, bank',
+
     'plan' => 'Plan',
-    'plan_basic' => 'Basic',
+    'plan_invoicing' => 'Invoicing',
+    'plan_basic' => 'Business',
     'plan_accounting' => 'Accounting',
     'plan_changed' => 'Plan changed.',
     'nav_travel' => 'Travel orders',

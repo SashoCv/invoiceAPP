@@ -188,10 +188,10 @@ class AdminUserController extends Controller
         return back()->with('success', __('admin.subscription_revoked'));
     }
 
-    /** Пакет: основен или „Сметководство“ */
+    /** Пакет: „Фактурирање“, „Бизнис“ или „Сметководство“ */
     public function setPlan(Request $request, User $user): RedirectResponse
     {
-        $validated = $request->validate(['plan' => ['required', 'in:basic,accounting']]);
+        $validated = $request->validate(['plan' => ['required', 'in:' . implode(',', User::PLANS)]]);
         $user->update(['plan' => $validated['plan']]);
 
         return back()->with('success', __('books.plan_changed'));

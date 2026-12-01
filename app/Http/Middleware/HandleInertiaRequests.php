@@ -49,6 +49,7 @@ class HandleInertiaRequests extends Middleware
                     'expiresAt' => ($user->subscription_expires_at ?? ($user->trial_ends_at?->isFuture() ? $user->trial_ends_at : null))?->toISOString(),
                     'daysRemaining' => $user->daysRemaining(),
                     'plan' => $user->plan ?? 'basic',
+                    'hasBusiness' => $user->hasBusiness(),
                     'hasAccounting' => $user->hasAccounting(),
                 ] : null,
                 // ДДВ статус: не-обврзник не смее да искажува ДДВ на документите

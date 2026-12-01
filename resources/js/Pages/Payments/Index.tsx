@@ -6,6 +6,7 @@ import { Label } from '@/Components/ui/label';
 import { Card, CardContent } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { useTranslation } from '@/hooks/use-translation';
+import { useSubscription } from '@/hooks/use-subscription';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { FileText, Landmark } from 'lucide-react';
 import { DateInput } from '@/Components/ui/date-input';
@@ -31,6 +32,8 @@ const BUCKETS = ['current', '1_30', '31_60', '61_90', '90_plus'];
 
 export default function PaymentsIndex({ tab, asOf, partnerId, items, byPartner, buckets, history }: Props) {
     const { t } = useTranslation();
+    // Изводите се во пакетот „Бизнис“
+    const { hasBusiness } = useSubscription();
     const [date, setDate] = useState(asOf);
     const go = (params: Record<string, string | number | null>) =>
         router.get('/payments', Object.fromEntries(Object.entries({ tab, as_of: date, partner_id: partnerId, ...params }).filter(([, v]) => v !== null && v !== '')), { preserveState: true });
@@ -44,9 +47,11 @@ export default function PaymentsIndex({ tab, asOf, partnerId, items, byPartner, 
                     <h1 className="text-2xl font-bold text-gray-900">{t('payments.title')}</h1>
                     <p className="mt-1 text-sm text-gray-500">{t('payments.subtitle')}</p>
                 </div>
-                <Button variant="outline" asChild>
-                    <Link href="/bank-statements"><Landmark className="mr-2 h-4 w-4" />{t('bank.statements')}</Link>
-                </Button>
+                {hasBusiness && (
+                    <Button variant="outline" asChild>
+                        <Link href="/bank-statements"><Landmark className="mr-2 h-4 w-4" />{t('bank.statements')}</Link>
+                    </Button>
+                )}
             </div>
 
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-gray-200">
@@ -187,7 +192,7 @@ export default function PaymentsIndex({ tab, asOf, partnerId, items, byPartner, 
                                         <TableCell className={cn('text-right font-medium', h.direction === 'in' ? 'text-green-700' : 'text-red-600')}>
                                             {h.direction === 'in' ? '+' : '−'}{formatNumber(h.amount, 2)}
                                         </TableCell>
-                                        <TableCell>{h.statement_id && <Link href={`/bank-statements/${h.statement_id}`} className="text-blue-600 hover:underline">→</Link>}</TableCell>
+                                        <TableCell>{hasBusiness && h.statement_id && <Link href={`/bank-statements/${h.statement_id}`} className="text-blue-600 hover:underline">→</Link>}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

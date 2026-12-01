@@ -120,6 +120,8 @@ export default function AppLayout({ children }: PropsWithChildren) {
     }, [flash]);
 
     const hasAccounting = auth.subscription?.hasAccounting ?? false;
+    // Пакет „Фактурирање“ нема магацин, Shopify, банка и извештаи — тие се во „Бизнис“
+    const hasBusiness = auth.subscription?.hasBusiness ?? true;
     const showNew = new Date().toISOString().slice(0, 10) <= NEW_UNTIL;
 
     const is = (prefix: string) => currentPath === prefix || currentPath.startsWith(prefix + '/') || currentPath.startsWith(prefix + '?');
@@ -142,9 +144,11 @@ export default function AppLayout({ children }: PropsWithChildren) {
                 { name: t('efaktura.nav'), href: '/e-invoices', icon: FileCode2, active: is('/e-invoices'), isNew: true },
                 { name: t('books.nav_payments'), href: '/payments', icon: Wallet, active: is('/payments'), isNew: true },
                 { name: t('navigation.clients'), href: '/clients', icon: Users, active: is('/clients') },
+                // Без магацин артиклите се само листа за ставките на фактурата
+                ...(hasBusiness ? [] : [{ name: t('navigation.articles'), href: '/articles', icon: Package, active: is('/articles') }]),
             ],
         },
-        {
+        ...(hasBusiness ? [{
             key: 'warehouse',
             label: t('navigation.section_warehouse'),
             icon: Warehouse,
@@ -166,7 +170,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
                 { name: t('navigation.shopify_pending'), href: '/shopify/orders/pending', icon: Clock, active: currentPath.startsWith('/shopify/orders/pending') },
                 { name: t('navigation.shopify_payment_check'), href: '/shopify/payment-check', icon: ShieldCheck, active: is('/shopify/payment-check') },
             ],
-        },
+        }] : []),
         {
             key: 'money',
             label: t('navigation.section_money'),
@@ -175,11 +179,11 @@ export default function AppLayout({ children }: PropsWithChildren) {
                 { name: t('navigation.expenses'), href: '/expenses', icon: Receipt, active: is('/expenses') && !isIncomingTab },
                 // Влезните фактури (основа за КУФ) се посебна ставка, не само јазиче во „Трошоци“
                 { name: t('navigation.incoming_invoices'), href: '/expenses?tab=incoming', icon: FileInput, active: is('/expenses') && isIncomingTab },
-                { name: t('navigation.bank_transactions'), href: '/bank-transactions', icon: Landmark, active: is('/bank-transactions') || is('/bank-statements') },
+                ...(hasBusiness ? [{ name: t('navigation.bank_transactions'), href: '/bank-transactions', icon: Landmark, active: is('/bank-transactions') || is('/bank-statements') }] : []),
                 ...(hasAccounting ? [{ name: t('books.nav_cash'), href: '/cash', icon: Banknote, active: is('/cash'), isNew: true }] : []),
             ],
         },
-        {
+        ...(hasBusiness ? [{
             key: 'reports',
             label: t('navigation.section_reports'),
             icon: BarChart3,
@@ -190,7 +194,13 @@ export default function AppLayout({ children }: PropsWithChildren) {
                 { name: t('navigation.daily_financial_report'), href: '/daily-financial-report', icon: CalendarDays, active: is('/daily-financial-report') },
                 { name: t('navigation.accounting_reports'), href: '/accounting-reports', icon: Scale, active: is('/accounting-reports') },
             ],
-        },
+        }] : [{
+            // Пакет „Фактурирање“: една заклучена ставка до описот на пакетот „Бизнис“
+            key: 'business',
+            label: t('books.plan_basic'),
+            icon: Warehouse,
+            items: [{ name: t('books.business_locked'), href: '/package/business', icon: Lock, active: is('/package/business'), locked: true }],
+        }]),
         // Пакет „Сметководство“ — the whole bookkeeping lives in this one section
         {
             key: 'books',
@@ -280,7 +290,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
     return (
         <>
             <Toaster />
-            <WhatsNew hasAccounting={hasAccounting} />
+            <WhatsNew hasAccounting={hasAccounting} hasBusiness={hasBusiness} />
             <CurrencyCalculator open={calcOpen} onOpenChange={setCalcOpen} />
             <div className="min-h-screen">
                 {/* Mobile backdrop */}

@@ -23,7 +23,8 @@ export interface SubscriptionInfo {
     isActive: boolean;
     expiresAt: string | null;
     daysRemaining: number | null;
-    plan: 'basic' | 'accounting';
+    plan: 'invoicing' | 'basic' | 'accounting';
+    hasBusiness: boolean;
     hasAccounting: boolean;
 }
 

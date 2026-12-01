@@ -193,6 +193,23 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
+    /** Пакети: invoicing = „Фактурирање“, basic = „Бизнис“, accounting = „Сметководство“ */
+    public const PLANS = ['invoicing', 'basic', 'accounting'];
+
+    /** Месечна цена во EUR по пакет; годишно = 10 месеци (2 месеци гратис) */
+    public const PLAN_PRICES = ['invoicing' => 14, 'basic' => 25, 'accounting' => 50];
+
+    public const YEARLY_MONTHS = 10;
+
+    /**
+     * Пакет „Бизнис“ (магацин, Shopify, банкарски изводи, извештаи) — го има и „Сметководство“.
+     * Не зависи од претплатата: истечена претплата само ги заклучува промените (middleware subscribed).
+     */
+    public function hasBusiness(): bool
+    {
+        return $this->isAdmin() || ($this->plan ?? 'basic') !== 'invoicing';
+    }
+
     /** Пакет „Сметководство“ (admins always have it) */
     public function hasAccounting(): bool
     {

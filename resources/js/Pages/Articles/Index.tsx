@@ -41,7 +41,8 @@ const stockDot: Record<string, string> = { in_stock: 'bg-emerald-500', low_stock
 const price = (v: number) => formatNumber(Number(v), Math.round(Number(v) * 100) === Number(v) * 100 ? 2 : 4);
 
 export default function ArticlesIndex({ articles, typeCounts, filters }: ArticlesIndexProps) {
-    const { isActive } = useSubscription();
+    // Пакет „Фактурирање“: без магацин — артиклите се само листа, без залиха
+    const { isActive, hasBusiness } = useSubscription();
     const { t } = useTranslation();
     const [search, setSearch] = useState(filters.search || '');
     const [deleteArticle, setDeleteArticle] = useState<Article | null>(null);
@@ -76,9 +77,11 @@ export default function ArticlesIndex({ articles, typeCounts, filters }: Article
                         <p className="mt-1 text-sm text-gray-500">{t('articles.subtitle')}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="ghost" className="text-gray-600" asChild>
-                            <Link href="/inventory" className="flex items-center gap-1.5"><Warehouse className="h-4 w-4" />{t('navigation.inventory')}</Link>
-                        </Button>
+                        {hasBusiness && (
+                            <Button variant="ghost" className="text-gray-600" asChild>
+                                <Link href="/inventory" className="flex items-center gap-1.5"><Warehouse className="h-4 w-4" />{t('navigation.inventory')}</Link>
+                            </Button>
+                        )}
                         <Button asChild={isActive} disabled={!isActive}>
                             {isActive ? (
                                 <Link href="/articles/create" className="flex items-center gap-1.5"><Plus className="h-4 w-4" />{t('articles.new_article')}</Link>
@@ -144,7 +147,7 @@ export default function ArticlesIndex({ articles, typeCounts, filters }: Article
                                         <SortableTableHead column="price" currentSort={filters.sort} currentDirection={filters.dir} baseUrl="/articles" className="text-right">{t('articles.col_price_net')}</SortableTableHead>
                                         <TableHead className="hidden text-right lg:table-cell">{t('articles.tax')}</TableHead>
                                         <TableHead className="hidden text-right lg:table-cell">{t('articles.col_price_gross')}</TableHead>
-                                        <SortableTableHead column="stock_quantity" currentSort={filters.sort} currentDirection={filters.dir} baseUrl="/articles" className="hidden text-right md:table-cell">{t('articles.col_stock')}</SortableTableHead>
+                                        {hasBusiness && <SortableTableHead column="stock_quantity" currentSort={filters.sort} currentDirection={filters.dir} baseUrl="/articles" className="hidden text-right md:table-cell">{t('articles.col_stock')}</SortableTableHead>}
                                         <TableHead className="w-12"><span className="sr-only">{t('articles.actions')}</span></TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -173,19 +176,19 @@ export default function ArticlesIndex({ articles, typeCounts, filters }: Article
                                                 <TableCell className="whitespace-nowrap text-right text-sm font-medium tabular-nums text-gray-900">{price(article.price)}</TableCell>
                                                 <TableCell className="hidden whitespace-nowrap text-right text-sm tabular-nums text-gray-500 lg:table-cell">{formatNumber(Number(article.tax_rate), 0)}%</TableCell>
                                                 <TableCell className="hidden whitespace-nowrap text-right text-sm tabular-nums text-gray-600 lg:table-cell">{formatNumber(gross, 2)}</TableCell>
-                                                <TableCell className="hidden whitespace-nowrap text-right md:table-cell">
+                                                {hasBusiness && <TableCell className="hidden whitespace-nowrap text-right md:table-cell">
                                                     {article.track_inventory ? (
                                                         <Link href={`/inventory/${article.id}`} className="inline-flex items-center gap-1.5 text-sm tabular-nums text-gray-900 hover:text-blue-600">
                                                             <span className={cn('h-1.5 w-1.5 rounded-full', stockDot[article.stock_status] || 'bg-gray-300')} title={t(`inventory.${article.stock_status}`)} />
                                                             {formatNumber(Number(article.stock_quantity), 2)} <span className="text-xs text-gray-400">{article.unit}</span>
                                                         </Link>
                                                     ) : <span className="text-xs text-gray-400">{t('articles.not_tracked')}</span>}
-                                                </TableCell>
+                                                </TableCell>}
                                                 <TableCell className="text-right">
                                                     <ActionDropdown
                                                         actions={[
                                                             { label: t('articles.edit'), icon: Pencil, href: `/articles/${article.id}/edit`, disabled: !isActive },
-                                                            ...(article.track_inventory ? [{ label: t('navigation.inventory'), icon: Warehouse, href: `/inventory/${article.id}` }] : []),
+                                                            ...(hasBusiness && article.track_inventory ? [{ label: t('navigation.inventory'), icon: Warehouse, href: `/inventory/${article.id}` }] : []),
                                                             { label: t('articles.delete'), icon: Trash2, onClick: () => setDeleteArticle(article), variant: 'destructive' as const, disabled: !isActive },
                                                         ]}
                                                     />

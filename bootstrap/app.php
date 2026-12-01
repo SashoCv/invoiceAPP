@@ -28,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
             'subscribed' => \App\Http\Middleware\EnsureUserIsSubscribed::class,
             'accounting' => \App\Http\Middleware\EnsureUserHasAccounting::class,
+            'business' => \App\Http\Middleware\EnsureUserHasBusiness::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
